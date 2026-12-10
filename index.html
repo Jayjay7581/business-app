@@ -89,6 +89,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 .ban{background:none;border:1px solid var(--border);color:var(--text)}
 .bok{background:var(--green);border:none;color:#fff;font-weight:700}
 .mail-lbl{font-size:13px;color:var(--text2);margin-bottom:6px}
+.mail-list{background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14px;line-height:1.6;white-space:pre-line;word-break:break-all}
 
 #splash,#login-screen{position:fixed;inset:0;z-index:500;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;padding:24px}
 #login-screen{display:none}
@@ -112,7 +113,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     <div class="user-bar-left" onclick="toggleMenu()">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
       <span class="status-dot"></span>
-      <span>Business <span style="opacity:.6">v1.2</span></span>
+      <span>Business <span style="opacity:.6">v1.1</span></span>
     </div>
     <button class="refresh-btn" id="rfbtn" onclick="refreshAll(this)">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
@@ -177,9 +178,10 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   <div class="amb" style="max-height:92vh;overflow-y:auto">
     <h3>E-mails de confirmation</h3>
     <label style="display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:15px"><input type="checkbox" id="mail-on" style="width:22px;height:22px;margin:0;padding:0;flex:none"/> Envoyer un e-mail à chaque enregistrement</label>
-    <div class="mail-lbl">Vente 1</div><input id="mail-vente1" placeholder="adresse1@gmail.com, adresse2@gmail.com" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="email"/>
-    <div class="mail-lbl">Frais transitaire</div><input id="mail-frais" placeholder="adresse1@gmail.com, adresse2@gmail.com" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="email"/>
-    <div class="mail-lbl">Vente 2</div><input id="mail-vente2" placeholder="adresse1@gmail.com, adresse2@gmail.com" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="email"/>
+    <div class="mail-lbl">Vente 1</div><div class="mail-list" id="mail-vente1"></div>
+    <div class="mail-lbl">Frais transitaire</div><div class="mail-list" id="mail-frais"></div>
+    <div class="mail-lbl">Vente 2</div><div class="mail-list" id="mail-vente2"></div>
+    <div class="mail-lbl" style="margin-bottom:14px">Adresses lues dans le fichier Vente 1, onglet Data, colonnes E et F</div>
     <div id="mail-msg" style="font-size:13px;min-height:18px;margin:-6px 0 12px;word-break:break-word"></div>
     <div class="ambb">
       <button class="ban" onclick="testMail()">Tester</button>
@@ -199,7 +201,6 @@ const P=id=>document.getElementById(id);
 const SHEET1_ID='1yLhEW-iC9VcGuhv8T_ibZxSASAYfF5NqnWCx36xyO30', SHEET2_ID='169zYB_Hm6oStMvjRhXj6LpEWyEqrT6nZFdxxjeZ_AuA';
 const SHEETS_SCOPE='https://www.googleapis.com/auth/spreadsheets';
 const GMAIL_SCOPE='https://www.googleapis.com/auth/gmail.send';
-const RECIPIENTS={"vente1": ["jayjay7591@gmail.com", "jam.yek8715@gmail.com"], "frais": ["jayjay7591@gmail.com", "jam.yek8715@gmail.com"], "vente2": ["jayjay7591@gmail.com"]};
 
 const rawFetch=window.fetch.bind(window);
 const IS_NATIVE=!!(window.Capacitor&&((typeof Capacitor.isNativePlatform==='function'&&Capacitor.isNativePlatform())||(typeof Capacitor.getPlatform==='function'&&Capacitor.getPlatform()!=='web')));
@@ -345,15 +346,24 @@ const qty=v=>String(v===undefined||v===null?'':v).trim()===''?1:(parseNum(v)||0)
 const lineTotal=(price,q)=>(parseNum(price)||0)*qty(q);
 function erow(l,v,alt){const bg=alt?'#f0fdf4':'#fff';return `<tr style="background:${bg}"><td style="padding:12px;color:#6b7280;border-bottom:1px solid #e5e7eb">${l}</td><td style="padding:12px;font-weight:600;border-bottom:1px solid #e5e7eb">${v}</td></tr>`;}
 function ewrap(emoji,title,color,rows,fl,fv){return `<div style="font-family:sans-serif;max-width:560px;margin:0 auto;background:#f9fafb;padding:24px;border-radius:16px"><h2 style="color:${color};margin:0 0 20px">${emoji} ${title}</h2><table style="width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden">${rows}</table><p style="margin:20px 0 0;font-size:17px;font-weight:700;color:${color}">${fl} : ${fv}</p></div>`;}
-const MAIL_KEY_TO='biz_mail_to',MAIL_KEY_ON='biz_mail_on';
+const MAIL_KEY_ON='biz_mail_on';
 const MAIL_FIELDS=['vente1','frais','vente2'];
+const MAIL_MATCH={vente1:/vente\s*1(?!\d)/i,frais:/frais|transitaire/i,vente2:/vente\s*2(?!\d)/i};
 const GMAIL_URL='https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
 function mailOn(){const v=lsGet(MAIL_KEY_ON);return v===null?true:v==='1';}
-function mailTo(){
-  let s=null;try{s=JSON.parse(lsGet(MAIL_KEY_TO)||'null');}catch(e){}
-  const o={};MAIL_FIELDS.forEach(k=>{o[k]=(s&&Array.isArray(s[k]))?s[k]:(RECIPIENTS[k]||[]);});
+async function mailTo(){
+  const d=await sheets(SHEET1_ID+'/values/'+encodeURIComponent(qs('Data')+'!E:F'));
+  const rows=d.values||[];
+  const o={vente1:[],frais:[],vente2:[]};
+  let i=rows.findIndex(r=>/mail|@/i.test(String(cell(r,1))));
+  if(i<0)return o;
+  for(;i<rows.length&&String(cell(rows[i],1)).trim();i++){
+    const types=String(cell(rows[i],0));
+    const mails=parseMails(cell(rows[i],1)).filter(mailOk);
+    MAIL_FIELDS.forEach(k=>{if(MAIL_MATCH[k].test(types))mails.forEach(a=>{if(!o[k].includes(a))o[k].push(a);});});
+  }
   return o;
 }
 const mailOk=a=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(a);
@@ -374,44 +384,45 @@ async function gmailSend(recipients,subject,html){
   }
   if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error((d.error&&d.error.message)||('Erreur '+r.status));}
 }
-function sendEmail(kind,subject,body){
+async function sendEmail(kind,subject,body){
   if(!mailOn())return;
-  const to=mailTo()[kind];
-  if(!to||!to.length)return;
-  gmailSend(to,subject,body).catch(e=>toast('E-mail non envoyé : '+String((e&&e.message)||e).slice(0,70),'error'));
+  try{
+    const to=(await mailTo())[kind];
+    if(!to.length)throw new Error("aucune adresse dans l'onglet Data");
+    await gmailSend(to,subject,body);
+  }catch(e){toast('E-mail non envoyé : '+String((e&&e.message)||e).slice(0,70),'error');}
 }
 function updMailState(){
   const s=P('mail-state');if(s)s.textContent=mailOn()?'activés':'désactivés';
 }
 function setMailMsg(t,err){const m=P('mail-msg');m.textContent=t;m.style.color=err?'var(--red)':'var(--green)';}
-function openMail(){
-  const t=mailTo();
-  MAIL_FIELDS.forEach(k=>{P('mail-'+k).value=t[k].join(', ');});
-  P('mail-on').checked=mailOn();setMailMsg('');P('mailo').classList.add('open');
+async function openMail(){
+  P('mail-on').checked=mailOn();setMailMsg('');
+  MAIL_FIELDS.forEach(k=>{P('mail-'+k).textContent='Chargement...';});
+  P('mailo').classList.add('open');
+  try{
+    const t=await mailTo();
+    MAIL_FIELDS.forEach(k=>{P('mail-'+k).textContent=t[k].join('\n')||'Aucune adresse';});
+  }catch(e){
+    MAIL_FIELDS.forEach(k=>{P('mail-'+k).textContent='—';});
+    setMailMsg('Échec : '+friendlyErr(e),true);
+  }
 }
 function closeMail(){P('mailo').classList.remove('open');}
-function readMailFields(){
-  const o={};let bad=null;
-  MAIL_FIELDS.forEach(k=>{const l=parseMails(P('mail-'+k).value);const b=l.find(a=>!mailOk(a));if(b&&!bad)bad=b;o[k]=l;});
-  return{o:o,bad:bad};
-}
 function saveMail(){
-  const r=readMailFields();
-  if(r.bad){setMailMsg('Adresse invalide : '+r.bad,true);return;}
   const on=P('mail-on').checked;
-  lsSet(MAIL_KEY_TO,JSON.stringify(r.o));lsSet(MAIL_KEY_ON,on?'1':'0');updMailState();closeMail();
+  lsSet(MAIL_KEY_ON,on?'1':'0');updMailState();closeMail();
   toast(on?'E-mails activés':'E-mails désactivés','success');
 }
 async function testMail(){
-  const r=readMailFields();
-  if(r.bad){setMailMsg('Adresse invalide : '+r.bad,true);return;}
-  const to=[...new Set([].concat(r.o.vente1,r.o.frais,r.o.vente2))];
-  if(!to.length){setMailMsg('Aucune adresse renseignée',true);return;}
   setMailMsg('Envoi...');
   try{
+    const t=await mailTo();
+    const to=[...new Set([].concat(t.vente1,t.frais,t.vente2))];
+    if(!to.length){setMailMsg("Aucune adresse dans l'onglet Data",true);return;}
     await gmailSend(to,'Test – Business',ewrap('✅','Test e-mail','#166534',erow('Application','Business',true),'Statut','OK'));
     setMailMsg('Test envoyé à '+to.join(', '));
-  }catch(e){setMailMsg('Échec : '+((e&&e.message)||e),true);}
+  }catch(e){setMailMsg('Échec : '+friendlyErr(e),true);}
 }
 
 const TABS={
