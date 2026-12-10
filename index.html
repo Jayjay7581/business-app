@@ -181,7 +181,6 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     <div class="mail-lbl">Vente 1</div><div class="mail-list" id="mail-vente1"></div>
     <div class="mail-lbl">Frais transitaire</div><div class="mail-list" id="mail-frais"></div>
     <div class="mail-lbl">Vente 2</div><div class="mail-list" id="mail-vente2"></div>
-    <div class="mail-lbl" style="margin-bottom:14px">Adresses lues dans le fichier Vente 1, onglet Data, colonnes E et F</div>
     <div id="mail-msg" style="font-size:13px;min-height:18px;margin:-6px 0 12px;word-break:break-word"></div>
     <div class="ambb">
       <button class="ban" onclick="testMail()">Tester</button>
@@ -570,32 +569,22 @@ function cut15(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-15
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 
 function renderV2Totals(){
-  const el=P('ctr-list');
-  const data=cache.v2||[];
-  if(!data.length){el.innerHTML='';return;}
-  const g={};let tot=0,totN=0;
-  data.forEach(r=>{
-    const k=String(r.a||'').trim()||'—';
-    if(!g[k])g[k]={ca:0,n:0,stock:null,sr:-1};
-    const lt=lineTotal(r.b,r.d),q=qty(r.d);
-    g[k].ca+=lt;g[k].n+=q;tot+=lt;totN+=q;
+  const g={};
+  (cache.v2||[]).forEach(r=>{
+    const k=String(r.a||'').trim();
+    if(!k)return;
+    if(!g[k])g[k]={ca:0,stock:0,sr:-1};
+    g[k].ca+=lineTotal(r.b,r.d);
     if(String(r.k===undefined?'':r.k).trim()!==''&&(r.row||0)>=g[k].sr){g[k].sr=r.row||0;g[k].stock=Math.trunc(toNum(r.k));}
   });
-  const totCard=`<div class="ctr-card" style="border-color:var(--green)">
-      <span class="ctr-num">Total Vente 2</span>
-      <div class="ctr-right">
-        <div class="ctr-ca">${fmtN(tot)} FCFA</div>
-        <div class="ctr-stk">${fmtN(totN)} vendu${totN>1?'s':''} au total</div>
-      </div>
-    </div>`;
-  el.innerHTML=totCard+Object.entries(g)
-    .filter(([k,v])=>v.stock===null||v.stock>0)
-    .sort((a,b)=>b[1].ca-a[1].ca)
+  P('ctr-list').innerHTML=Object.entries(g)
+    .filter(([k,v])=>v.stock>0)
+    .sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)
     .map(([k,v])=>`<div class="ctr-card">
       <span class="ctr-num">${esc(k)}</span>
       <div class="ctr-right">
         <div class="ctr-ca">${fmtN(v.ca)} FCFA</div>
-        <div class="ctr-stk">${v.stock===null?`${fmtN(v.n)} vendu${v.n>1?'s':''}`:`${fmtN(v.stock)} restant${v.stock>1?'s':''}`}</div>
+        <div class="ctr-stk">${fmtN(v.stock)} restant${v.stock>1?'s':''}</div>
       </div>
     </div>`).join('');
 }
