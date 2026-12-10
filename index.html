@@ -72,6 +72,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 .date-wrapper{position:relative}
 .field-date{width:100%;background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:12px;font-size:16px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
 .field-date input[type=date]{opacity:0;position:absolute;inset:0;width:100%}
+.expense-row[onclick]{cursor:pointer}
 .add-option-btn{margin-top:6px;background:none;border:1px dashed var(--border);border-radius:8px;padding:8px 12px;color:var(--green);font-size:13px;cursor:pointer;width:100%;text-align:left}
 .toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px 20px;font-size:14px;font-weight:600;z-index:999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -111,7 +112,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     <div class="user-bar-left" onclick="toggleMenu()">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
       <span class="status-dot"></span>
-      <span>Business <span style="opacity:.6">v1.1</span></span>
+      <span>Business <span style="opacity:.6">v1.2</span></span>
     </div>
     <button class="refresh-btn" id="rfbtn" onclick="refreshAll(this)">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
@@ -187,6 +188,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div id="offline-bar" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b45309;color:#fff;text-align:center;padding:10px 12px;font-size:14px">Pas de connexion internet — les données ne se chargent pas</div>
 
 <script>
 const B='/business';
@@ -481,6 +483,30 @@ async function handle(method,path,d){
     }
     return vals;
   }
+  if((p[1]==='update'||p[1]==='delete')&&method==='POST'&&(p[0]==='v1'||p[0]==='v2')){
+    const t=TABS[p[0]];
+    const row=parseInt(d&&d.row,10);
+    if(!row||row<2)throw new Error('Ligne invalide');
+    const rd=await sheets(t.sid+'/values/'+encodeURIComponent(qs(t.ws)+'!A'+row+':E'+row));
+    const cur=(rd.values&&rd.values[0])||[];
+    const old=(d&&d.old)||{};
+    ['a','b','c','d','e'].forEach((k,i)=>{
+      const ov=(old[k]===undefined||old[k]===null)?'':old[k];
+      if(String(cell(cur,i)).trim()!==String(ov).trim())throw new Error('Cette ligne a été modifiée entre-temps. Actualise puis réessaie.');
+    });
+    if(p[1]==='delete'){
+      const m=await sheets(t.sid+'?fields='+encodeURIComponent('sheets.properties(sheetId,title)'));
+      const sh=(m.sheets||[]).map(x=>x.properties).find(x=>x.title===t.ws);
+      if(!sh)throw new Error('Onglet introuvable : '+t.ws);
+      await sheets(t.sid+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId:sh.sheetId,dimension:'ROWS',startIndex:row-1,endIndex:row}}}]})});
+      return{success:true};
+    }
+    const g=k=>(d[k]===undefined||d[k]===null)?'':d[k];
+    const gn=k=>toCell(g(k));
+    const vals=p[0]==='v1'?[gn('conteneur'),gn('prix_fcfa'),gn('numero'),gn('nombre'),g('date')]:[gn('produit'),gn('prix_fcfa'),gn('modele'),gn('nombre'),g('date')];
+    await putRow(t.sid,t.ws,row,vals);
+    return{success:true};
+  }
   if(p[1]==='submit'&&method==='POST'&&TABS[p[0]]){
     const t=TABS[p[0]];
     const nr=(await colValues(t.sid,t.ws,1)).length+1;
@@ -536,15 +562,22 @@ function renderV2Totals(){
   const el=P('ctr-list');
   const data=cache.v2||[];
   if(!data.length){el.innerHTML='';return;}
-  const g={};
+  const g={};let tot=0,totN=0;
   data.forEach(r=>{
     const k=String(r.a||'').trim()||'—';
     if(!g[k])g[k]={ca:0,n:0,stock:null,sr:-1};
-    g[k].ca+=lineTotal(r.b,r.d);
-    g[k].n+=qty(r.d);
+    const lt=lineTotal(r.b,r.d),q=qty(r.d);
+    g[k].ca+=lt;g[k].n+=q;tot+=lt;totN+=q;
     if(String(r.k===undefined?'':r.k).trim()!==''&&(r.row||0)>=g[k].sr){g[k].sr=r.row||0;g[k].stock=Math.trunc(toNum(r.k));}
   });
-  el.innerHTML=Object.entries(g)
+  const totCard=`<div class="ctr-card" style="border-color:var(--green)">
+      <span class="ctr-num">Total Vente 2</span>
+      <div class="ctr-right">
+        <div class="ctr-ca">${fmtN(tot)} FCFA</div>
+        <div class="ctr-stk">${fmtN(totN)} vendu${totN>1?'s':''} au total</div>
+      </div>
+    </div>`;
+  el.innerHTML=totCard+Object.entries(g)
     .filter(([k,v])=>v.stock===null||v.stock>0)
     .sort((a,b)=>b[1].ca-a[1].ca)
     .map(([k,v])=>`<div class="ctr-card">
@@ -581,8 +614,10 @@ async function loadData(){
     const r=await fetch(url);const d=await r.json();
     if(d.error)throw new Error(d.error);
     cache[tab]=d;render();if(tab==='v2')renderV2Totals();
-  }catch(e){P('expenses-list').innerHTML=`<div class="empty-state" style="color:var(--red)">❌ ${e.message}</div>`;}
+  }catch(e){P('expenses-list').innerHTML=`<div class="empty-state" style="color:var(--red)">❌ ${esc(friendlyErr(e))}<br><button class="all-toggle" style="margin-top:12px" onclick="loadData()">Réessayer</button></div>`;}
 }
+
+function friendlyErr(e){const m=String((e&&e.message)||e||'');return /failed to fetch|networkerror|load failed|network request failed/i.test(m)?'Pas de connexion internet':m;}
 
 function render(){
   const data=cache[tab]||[];const c15=cut15();
@@ -605,14 +640,53 @@ function rl(data,mk,ak,sk,nk,dk){
     rows.forEach(r=>{
       const main=r[mk]||'—',amt=r[ak]||'';
       const sub=[r[sk],r[nk]?`Qté: ${r[nk]} × ${fmtN(amt)} FCFA`:''].filter(Boolean).join(' · ');
-      html+=`<div class="expense-row"><div class="expense-left"><span class="expense-type">${main}</span>${sub?`<span class="expense-comment">${sub}</span>`:''}</div>${amt?`<span class="expense-amount">${fmtN(total(r))} FCFA</span>`:''}</div>`;
+      const clk=((tab==='v1'||tab==='v2')&&r.row)?` onclick="openEdit(${r.row})"`:'';
+      html+=`<div class="expense-row"${clk}><div class="expense-left"><span class="expense-type">${main}</span>${sub?`<span class="expense-comment">${sub}</span>`:''}</div>${amt?`<span class="expense-amount">${fmtN(total(r))} FCFA</span>`:''}</div>`;
     });html+=`</div>`;
   });
   el.innerHTML=html;
 }
 
-async function openForm(){
-  P('mtt').textContent=tab==='v1'?'Nouvelle vente':tab==='ft'?'Frais transitaire':'Nouvelle vente 2';
+let editCtx=null;
+async function openForm(){editCtx=null;return buildForm();}
+function openEdit(rowNum){
+  if(tab!=='v1'&&tab!=='v2')return;
+  const rec=(cache[tab]||[]).find(r=>r.row===rowNum);
+  if(!rec)return;
+  editCtx={tab:tab,row:rec.row,old:{a:rec.a,b:rec.b,c:rec.c,d:rec.d,e:rec.e}};
+  buildForm();
+}
+function setSel(id,val){
+  const s=P('f-'+id);if(!s)return;
+  val=String(val===undefined||val===null?'':val).trim();if(!val)return;
+  const nz=x=>String(x).replace(/[\s\u00a0\u202f]/g,'');
+  let o=[...s.options].find(x=>x.value===val)||[...s.options].find(x=>x.value&&nz(x.value)===nz(val));
+  if(!o){o=document.createElement('option');o.value=val;o.textContent=val;s.appendChild(o);}
+  s.value=o.value;
+}
+function fillForm(ed){
+  const o=ed.old;
+  if(ed.tab==='v1'){setSel('conteneur',o.a);setSel('prix',o.b);setSel('numero',o.c);}
+  else{setSel('produit',o.a);setSel('prix',o.b);setSel('modele',o.c);}
+  const n=P('f-nombre');if(n)n.value=String(o.d===undefined||o.d===null?'':o.d).replace(/[\s\u00a0\u202f]/g,'')||'1';
+  const m=String(o.e||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const f=P('f-date');if(f&&m){f.value=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');updD();}
+}
+async function deleteSale(){
+  if(!editCtx)return;
+  if(!confirm('Supprimer définitivement cette vente ?'))return;
+  const b=P('del-btn');if(b)b.disabled=true;
+  try{
+    if(navigator.onLine===false)throw new Error('Pas de connexion internet');
+    const ec=editCtx;
+    const r=await fetch(B+'/api/'+ec.tab+'/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({row:ec.row,old:ec.old})});
+    const d=await r.json();if(d.error)throw new Error(d.error);
+    toast('Vente supprimée','success');closeForm();cache[ec.tab]=null;setTimeout(()=>{loadData();loadContainers();},500);
+  }catch(e){toast('Erreur: '+friendlyErr(e),'error');if(b)b.disabled=false;}
+}
+async function buildForm(){
+  const ed=editCtx;
+  P('mtt').textContent=ed?(tab==='v1'?'Modifier la vente':'Modifier la vente 2'):(tab==='v1'?'Nouvelle vente':tab==='ft'?'Frais transitaire':'Nouvelle vente 2');
   P('mf').innerHTML='<div class="loading"><div class="spinner"></div></div>';
   P('mo').classList.add('open');
   try{
@@ -620,32 +694,38 @@ async function openForm(){
     if(tab==='v1'){const[c,p,n]=await Promise.all([fd2('v1','conteneur'),fd2('v1','prix'),fd2('v1','numero')]);h=bs('conteneur','Numéro conteneur',c,'v1',true)+bs('prix','Prix de vente FCFA',p,'v1',true)+bs('numero','Numéro',n,'v1',true)+bst('nombre','Nombre')+bdate();}
     else if(tab==='ft'){const[p,c]=await Promise.all([fd2('ft','prix'),fd2('ft','conteneur')]);h=bs('prix','Prix',p,'ft',true)+bs('conteneur','Numéro conteneur',c,'ft',false)+bdate();}
     else{const[pr,px,m]=await Promise.all([fd2('v2','produit'),fd2('v2','prix'),fd2('v2','modele')]);h=bs('produit','Produit',pr,'v2',true)+bs('prix','Prix de vente FCFA',px,'v2',true)+bs('modele','Modèle',m,'v2',true)+bst('nombre','Nombre')+bdate();}
+    if(ed)h+='<div class="field" style="padding-bottom:20px"><button class="add-option-btn" id="del-btn" type="button" style="color:var(--red);border-color:var(--red);text-align:center" onclick="deleteSale()">🗑 Supprimer cette vente</button></div>';
     P('mf').innerHTML=h;updD();
+    if(ed)fillForm(ed);
   }catch(e){P('mf').innerHTML=`<div class="empty-state" style="color:var(--red)">Erreur: ${e.message}</div>`;}
 }
 
 async function fd2(t,src){try{const r=await fetch(B+'/api/'+t+'/dropdown/'+src);const d=await r.json();return(Array.isArray(d)||(d&&Array.isArray(d.top)))?d:[];}catch{return[];}}
 function bo(opts){const op=o=>`<option value="${esc(o)}">${esc(o)}</option>`;if(opts&&Array.isArray(opts.top)){return(opts.top.length?`<optgroup label="Les plus utilisées">${opts.top.map(op).join('')}</optgroup>`:'')+(opts.rest.length?`<optgroup label="Autres">${opts.rest.map(op).join('')}</optgroup>`:'');}return opts.map(op).join('');}
 function bs(id,label,opts,t,req){return`<div class="field"><div class="field-label">${label}${req?' <span class="req">*</span>':''}</div><div class="select-wrapper"><select class="field-select" id="f-${id}"><option value="">Sélectionner...</option>${bo(opts)}</select></div><button class="add-option-btn" type="button" onclick="openAM('${t}','${id}','${label}')">＋ Ajouter une valeur</button>${(t==='v1'||t==='v2')?`<button class="add-option-btn" type="button" onclick="openEM('${t}','${id}','${label}')">✎ Modifier la valeur choisie</button>`:''}</div>`;}
-function bst(id,label){return`<div class="field"><div class="field-label">${label}</div><div class="stepper"><button class="step-btn" type="button" onclick="sp('${id}',-1)">−</button><input type="number" id="f-${id}" value="0" min="0" inputmode="numeric"/><button class="step-btn" type="button" onclick="sp('${id}',1)">+</button></div></div>`;}
+function bst(id,label){return`<div class="field"><div class="field-label">${label}</div><div class="stepper"><button class="step-btn" type="button" onclick="sp('${id}',-1)">−</button><input type="number" id="f-${id}" value="1" min="0" inputmode="numeric"/><button class="step-btn" type="button" onclick="sp('${id}',1)">+</button></div></div>`;}
 function bdate(){return`<div class="field" style="padding-bottom:14px"><div class="field-label">Date <span class="req">*</span></div><div class="date-wrapper"><div class="field-date"><span id="dd"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="color:var(--text2)"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg><input type="date" id="f-date" value="${todayISO()}" onchange="updD()"/></div></div></div>`;}
 function updD(){const e=P('f-date'),d=P('dd');if(e&&d)d.textContent=iso2fr(e.value);}
 function sp(id,n){const e=P('f-'+id);if(e)e.value=Math.max(0,(parseFloat(e.value)||0)+n);}
 function gv(id){const e=P('f-'+id);return e?e.value.trim():'';}
-function closeForm(){P('mo').classList.remove('open');}
+function closeForm(){P('mo').classList.remove('open');editCtx=null;}
 
 async function submitForm(){
   const btn=P('msb');btn.disabled=true;
   const dateFR=gv('date').split('-').reverse().join('/');
   try{
+    if(navigator.onLine===false){toast("Pas de connexion internet — rien n'a été enregistré",'error');btn.disabled=false;return;}
+    const nb=parseFloat(String(gv('nombre')).replace(',','.'));
     let url,payload;
-    if(tab==='v1'){const c=gv('conteneur'),p=gv('prix'),n=gv('numero');if(!c||!p||!n){toast('Champs requis','error');btn.disabled=false;return;}url=B+'/api/v1/submit';payload={conteneur:c,prix_fcfa:p,numero:n,nombre:gv('nombre'),date:dateFR};}
+    if(tab==='v1'){const c=gv('conteneur'),p=gv('prix'),n=gv('numero');if(!c||!p||!n){toast('Champs requis','error');btn.disabled=false;return;}if(!(nb>=1)){toast('Nombre : au moins 1','error');btn.disabled=false;return;}url=B+'/api/v1/submit';payload={conteneur:c,prix_fcfa:p,numero:n,nombre:gv('nombre'),date:dateFR};}
     else if(tab==='ft'){const p=gv('prix');if(!p){toast('Prix requis','error');btn.disabled=false;return;}url=B+'/api/ft/submit';payload={prix:p,conteneur:gv('conteneur'),date:dateFR};}
-    else{const pr=gv('produit'),p=gv('prix');if(!pr||!p){toast('Champs requis','error');btn.disabled=false;return;}url=B+'/api/v2/submit';payload={produit:pr,prix_fcfa:p,modele:gv('modele'),nombre:gv('nombre'),date:dateFR};}
+    else{const pr=gv('produit'),p=gv('prix'),m=gv('modele');if(!pr||!p||!m){toast('Champs requis','error');btn.disabled=false;return;}if(!(nb>=1)){toast('Nombre : au moins 1','error');btn.disabled=false;return;}url=B+'/api/v2/submit';payload={produit:pr,prix_fcfa:p,modele:m,nombre:gv('nombre'),date:dateFR};}
+    const editing=!!editCtx;
+    if(editing){url=url.replace('/submit','/update');payload=Object.assign({row:editCtx.row,old:editCtx.old},payload);}
     const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const d=await r.json();if(d.error)throw new Error(d.error);
-    toast('Enregistré !','success');closeForm();cache[tab]=null;setTimeout(()=>{loadData();loadContainers();},500);
-  }catch(e){toast('Erreur: '+e.message,'error');}
+    toast(editing?'Modifié !':'Enregistré !','success');closeForm();cache[tab]=null;setTimeout(()=>{loadData();loadContainers();},500);
+  }catch(e){toast('Erreur: '+friendlyErr(e),'error');}
   btn.disabled=false;
 }
 
@@ -680,6 +760,12 @@ async function confAM(){const val=P('ami').value.trim();if(!val){toast('Valeur v
 
 let _t;
 function toast(msg,type=''){const t=P('toast');t.textContent=msg;t.className='toast '+(type||'');requestAnimationFrame(()=>t.classList.add('show'));clearTimeout(_t);_t=setTimeout(()=>t.classList.remove('show'),2800);}
+
+function updOnline(){const b=P('offline-bar');if(b)b.style.display=(navigator.onLine===false)?'block':'none';}
+window.addEventListener('offline',updOnline);
+window.addEventListener('online',()=>{updOnline();const a=P('app');if(a&&a.style.display==='block'){loadData();loadContainers();}});
+updOnline();
+if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 
 boot();
 </script>
