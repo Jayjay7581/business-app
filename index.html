@@ -195,6 +195,8 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 const B='/business';
 let tab='v1',all=false,amcb=null,cache={v1:null,ft:null,v2:null};
 const TL={v1:'Vente 1',ft:'Frais transitaire',v2:'Vente 2'};
+let inStock=new Set();
+const ckey=v=>String(v===undefined||v===null?'':v).replace(/conteneur/i,'').replace(/[\s\u00a0\u202f]/g,'').toLowerCase();
 const P=id=>document.getElementById(id);
 
 const SHEET1_ID='1yLhEW-iC9VcGuhv8T_ibZxSASAYfF5NqnWCx36xyO30', SHEET2_ID='169zYB_Hm6oStMvjRhXj6LpEWyEqrT6nZFdxxjeZ_AuA';
@@ -469,7 +471,7 @@ async function handle(method,path,d){
     }
     if(p[3]==='edit'){
       if(method!=='POST')throw new Error('invalide');
-      if(!col||p[0]==='ft')throw new Error('invalide');
+      if(!col||(p[0]==='ft'&&p[2]!=='conteneur'))throw new Error('invalide');
       const oldV=String((d&&d.old)||'').trim(),newV=String((d&&d.value)||'').trim();
       if(!oldV||!newV)throw new Error('vide');
       const cv=await colValues(t.sid,dws,col);
@@ -557,7 +559,7 @@ function toggleMenu(){const m=P('top-menu'),o=P('menu-overlay');const op=m.style
 function closeMenu(){P('top-menu').style.display='none';P('menu-overlay').style.display='none';}
 
 function switchTab(t){tab=t;all=false;P('sl').textContent=TL[t];P('tb').textContent='Tout voir';['v1','ft','v2'].forEach(x=>P('menu-'+x).classList.toggle('active',x===t));if(t==='v2'){P('ctr-list').innerHTML='';}else{loadContainers();}loadData();}
-function toggleAll(){all=!all;P('tb').textContent=all?'15 jours':'Tout voir';render();}
+function toggleAll(){all=!all;P('tb').textContent=all?(tab==='ft'?'En stock':'15 jours'):'Tout voir';render();}
 function refreshAll(btn){btn.classList.add('spin');setTimeout(()=>btn.classList.remove('spin'),700);cache={v1:null,ft:null,v2:null};loadData();loadContainers();}
 
 function parseNum(v){try{return parseFloat(String(v).replace(/\u202f/g,'').replace(/\u00a0/g,'').replace(/ /g,'').replace(',','.').trim()||'0');}catch{return 0;}}
@@ -608,20 +610,24 @@ async function loadContainers(){
 }
 
 async function loadData(){
+  const t=tab;
   P('expenses-list').innerHTML='<div class="loading"><div class="spinner"></div> Chargement...</div>';
   try{
-    const url=tab==='v1'?B+'/api/v1/history?all=true':tab==='ft'?B+'/api/ft/history':B+'/api/v2/history?all=true';
-    const r=await fetch(url);const d=await r.json();
-    if(d.error)throw new Error(d.error);
-    cache[tab]=d;render();if(tab==='v2')renderV2Totals();
-  }catch(e){P('expenses-list').innerHTML=`<div class="empty-state" style="color:var(--red)">❌ ${esc(friendlyErr(e))}<br><button class="all-toggle" style="margin-top:12px" onclick="loadData()">Réessayer</button></div>`;}
+    const url=t==='v1'?B+'/api/v1/history?all=true':t==='ft'?B+'/api/ft/history':B+'/api/v2/history?all=true';
+    const get=async u=>{const r=await fetch(u);const d=await r.json();if(d.error)throw new Error(d.error);return d;};
+    const[d,ctr]=await Promise.all([get(url),t==='ft'?get(B+'/api/v1/conteneurs'):null]);
+    if(ctr)inStock=new Set(ctr.map(c=>ckey(c.num)));
+    cache[t]=d;
+    if(t!==tab)return;
+    render();if(t==='v2')renderV2Totals();
+  }catch(e){if(t===tab)P('expenses-list').innerHTML=`<div class="empty-state" style="color:var(--red)">❌ ${esc(friendlyErr(e))}<br><button class="all-toggle" style="margin-top:12px" onclick="loadData()">Réessayer</button></div>`;}
 }
 
 function friendlyErr(e){const m=String((e&&e.message)||e||'');return /failed to fetch|networkerror|load failed|network request failed/i.test(m)?'Pas de connexion internet':m;}
 
 function render(){
   const data=cache[tab]||[];const c15=cut15();
-  const fd=all?data:data.filter(r=>{const d=parseD(r.e||r.c||'');return d&&d>=c15;});
+  const fd=all?data:data.filter(r=>{if(tab==='ft')return inStock.has(ckey(r.b));const d=parseD(r.e||r.c||'');return d&&d>=c15;});
   if(tab==='v1')rl(fd,'a','b','c','d','e');
   if(tab==='ft')rl(fd,'b','a','c','','c');
   if(tab==='v2')rl(fd,'a','b','c','d','e');
@@ -629,7 +635,7 @@ function render(){
 
 function rl(data,mk,ak,sk,nk,dk){
   const el=P('expenses-list');
-  if(!data||!data.length){el.innerHTML='<div class="empty-state">Aucune donnée sur cette période</div>';return;}
+  if(!data||!data.length){el.innerHTML=`<div class="empty-state">${(tab==='ft'&&!all)?'Aucun frais pour les conteneurs en stock':'Aucune donnée sur cette période'}</div>`;return;}
   const s=[...data].sort((a,b)=>((parseD(b[dk]||'')||new Date(0))-(parseD(a[dk]||'')||new Date(0)))||((b.row||0)-(a.row||0)));
   const g={};s.forEach(r=>{const k=r[dk]||'—';if(!g[k])g[k]=[];g[k].push(r);});
   let html='';
@@ -702,7 +708,7 @@ async function buildForm(){
 
 async function fd2(t,src){try{const r=await fetch(B+'/api/'+t+'/dropdown/'+src);const d=await r.json();return(Array.isArray(d)||(d&&Array.isArray(d.top)))?d:[];}catch{return[];}}
 function bo(opts){const op=o=>`<option value="${esc(o)}">${esc(o)}</option>`;if(opts&&Array.isArray(opts.top)){return(opts.top.length?`<optgroup label="Les plus utilisées">${opts.top.map(op).join('')}</optgroup>`:'')+(opts.rest.length?`<optgroup label="Autres">${opts.rest.map(op).join('')}</optgroup>`:'');}return opts.map(op).join('');}
-function bs(id,label,opts,t,req){return`<div class="field"><div class="field-label">${label}${req?' <span class="req">*</span>':''}</div><div class="select-wrapper"><select class="field-select" id="f-${id}"><option value="">Sélectionner...</option>${bo(opts)}</select></div><button class="add-option-btn" type="button" onclick="openAM('${t}','${id}','${label}')">＋ Ajouter une valeur</button>${(t==='v1'||t==='v2')?`<button class="add-option-btn" type="button" onclick="openEM('${t}','${id}','${label}')">✎ Modifier la valeur choisie</button>`:''}</div>`;}
+function bs(id,label,opts,t,req){return`<div class="field"><div class="field-label">${label}${req?' <span class="req">*</span>':''}</div><div class="select-wrapper"><select class="field-select" id="f-${id}"><option value="">Sélectionner...</option>${bo(opts)}</select></div>${(id==='conteneur'||(t==='v2'&&id==='produit'))?'':`<button class="add-option-btn" type="button" onclick="openAM('${t}','${id}','${label}')">＋ Ajouter une valeur</button>`}${(t==='v1'||t==='v2'||id==='conteneur')?`<button class="add-option-btn" type="button" onclick="openEM('${t}','${id}','${label}')">✎ Modifier la valeur choisie</button>`:''}</div>`;}
 function bst(id,label){return`<div class="field"><div class="field-label">${label}</div><div class="stepper"><button class="step-btn" type="button" onclick="sp('${id}',-1)">−</button><input type="number" id="f-${id}" value="1" min="0" inputmode="numeric"/><button class="step-btn" type="button" onclick="sp('${id}',1)">+</button></div></div>`;}
 function bdate(){return`<div class="field" style="padding-bottom:14px"><div class="field-label">Date <span class="req">*</span></div><div class="date-wrapper"><div class="field-date"><span id="dd"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="color:var(--text2)"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg><input type="date" id="f-date" value="${todayISO()}" onchange="updD()"/></div></div></div>`;}
 function updD(){const e=P('f-date'),d=P('dd');if(e&&d)d.textContent=iso2fr(e.value);}
