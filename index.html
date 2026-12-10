@@ -415,7 +415,7 @@ async function testMail(){
 const TABS={
   v1:{sid:SHEET1_ID,ws:'Pneus',dd:{conteneur:17,numero:18,prix:19}},
   ft:{sid:SHEET1_ID,ws:'Frais transitaire',dd:{conteneur:4,prix:5}},
-  v2:{sid:SHEET2_ID,ws:'Ventes',dd:{produit:15,prix:16,modele:17}}
+  v2:{sid:SHEET2_ID,ws:'Ventes',dd:{produit:8,prix:2,modele:1},ddws:'Data'}
 };
 async function handle(method,path,d){
   const p=path.split('/');
@@ -446,17 +446,29 @@ async function handle(method,path,d){
     return res.reverse();
   }
   if(p[1]==='dropdown'&&TABS[p[0]]){
-    const t=TABS[p[0]],col=t.dd[p[2]];
+    const t=TABS[p[0]],col=t.dd[p[2]],dws=t.ddws||t.ws;
     if(p[3]==='add'){
       if(method!=='POST')throw new Error('invalide');
       if(!col)throw new Error('invalide');
       const val=String((d&&d.value)||'').trim();if(!val)throw new Error('vide');
-      const n=(await colValues(t.sid,t.ws,col)).length+1;
-      await putRange(t.sid,t.ws,colLetter(col)+n,[[(p[0]==='ft'&&p[2]==='prix')?negN(val):val]],'USER_ENTERED');
+      const n=(await colValues(t.sid,dws,col)).length+1;
+      await putRange(t.sid,dws,colLetter(col)+n,[[(p[0]==='ft'&&p[2]==='prix')?negN(val):val]],'USER_ENTERED');
+      return{success:true};
+    }
+    if(p[3]==='edit'){
+      if(method!=='POST')throw new Error('invalide');
+      if(!col||p[0]==='ft')throw new Error('invalide');
+      const oldV=String((d&&d.old)||'').trim(),newV=String((d&&d.value)||'').trim();
+      if(!oldV||!newV)throw new Error('vide');
+      const cv=await colValues(t.sid,dws,col);
+      const ris=[];
+      for(let i=1;i<cv.length;i++){if(String(cv[i]).trim()===oldV)ris.push(i);}
+      if(!ris.length)throw new Error('Valeur introuvable dans la liste');
+      for(const ri of ris){await putRange(t.sid,dws,colLetter(col)+(ri+1),[[newV]],'USER_ENTERED');}
       return{success:true};
     }
     if(!col)return[];
-    const vals=await uniqCol(t.sid,t.ws,col);
+    const vals=await uniqCol(t.sid,dws,col);
     if(p[2]==='conteneur')vals.sort(descNum);
     const useCol=(p[2]==='prix')?(p[0]==='ft'?0:1):(((p[0]==='v1'&&p[2]==='numero')||(p[0]==='v2'&&p[2]==='modele'))?2:-1);
     if(useCol>=0){
@@ -614,7 +626,7 @@ async function openForm(){
 
 async function fd2(t,src){try{const r=await fetch(B+'/api/'+t+'/dropdown/'+src);const d=await r.json();return(Array.isArray(d)||(d&&Array.isArray(d.top)))?d:[];}catch{return[];}}
 function bo(opts){const op=o=>`<option value="${esc(o)}">${esc(o)}</option>`;if(opts&&Array.isArray(opts.top)){return(opts.top.length?`<optgroup label="Les plus utilisées">${opts.top.map(op).join('')}</optgroup>`:'')+(opts.rest.length?`<optgroup label="Autres">${opts.rest.map(op).join('')}</optgroup>`:'');}return opts.map(op).join('');}
-function bs(id,label,opts,t,req){return`<div class="field"><div class="field-label">${label}${req?' <span class="req">*</span>':''}</div><div class="select-wrapper"><select class="field-select" id="f-${id}"><option value="">Sélectionner...</option>${bo(opts)}</select></div><button class="add-option-btn" type="button" onclick="openAM('${t}','${id}','${label}')">＋ Ajouter une valeur</button></div>`;}
+function bs(id,label,opts,t,req){return`<div class="field"><div class="field-label">${label}${req?' <span class="req">*</span>':''}</div><div class="select-wrapper"><select class="field-select" id="f-${id}"><option value="">Sélectionner...</option>${bo(opts)}</select></div><button class="add-option-btn" type="button" onclick="openAM('${t}','${id}','${label}')">＋ Ajouter une valeur</button>${(t==='v1'||t==='v2')?`<button class="add-option-btn" type="button" onclick="openEM('${t}','${id}','${label}')">✎ Modifier la valeur choisie</button>`:''}</div>`;}
 function bst(id,label){return`<div class="field"><div class="field-label">${label}</div><div class="stepper"><button class="step-btn" type="button" onclick="sp('${id}',-1)">−</button><input type="number" id="f-${id}" value="0" min="0" inputmode="numeric"/><button class="step-btn" type="button" onclick="sp('${id}',1)">+</button></div></div>`;}
 function bdate(){return`<div class="field" style="padding-bottom:14px"><div class="field-label">Date <span class="req">*</span></div><div class="date-wrapper"><div class="field-date"><span id="dd"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="color:var(--text2)"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg><input type="date" id="f-date" value="${todayISO()}" onchange="updD()"/></div></div></div>`;}
 function updD(){const e=P('f-date'),d=P('dd');if(e&&d)d.textContent=iso2fr(e.value);}
@@ -644,6 +656,22 @@ function openAM(t,src,label){
     const d=await r.json();if(d.error){toast(d.error,'error');return;}
     const sel=P('f-'+src);if(sel){const o=document.createElement('option');o.value=val;o.textContent=val;sel.appendChild(o);if(src==='conteneur'){[...sel.options].slice(1).sort((a,b)=>descNum(a.value,b.value)).forEach(x=>sel.appendChild(x));}sel.value=val;}
     toast('Ajouté !','success');
+  };
+  setTimeout(()=>P('ami').focus(),80);
+}
+function openEM(t,src,label){
+  const sel=P('f-'+src);const cur=sel?sel.value:'';
+  if(!cur){toast("Choisis d'abord une valeur",'error');return;}
+  P('amt').textContent='Modifier : '+label;P('ami').value=cur;P('amo').classList.add('open');
+  amcb=async(val)=>{
+    if(val===cur){return;}
+    const r=await fetch(B+'/api/'+t+'/dropdown/'+src+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old:cur,value:val})});
+    const d=await r.json();if(d.error){toast(d.error,'error');return;}
+    const o=[...sel.options].find(x=>x.value===cur);
+    if(o){o.value=val;o.textContent=val;}
+    if(src==='conteneur'){[...sel.options].slice(1).sort((a,b)=>descNum(a.value,b.value)).forEach(x=>sel.appendChild(x));}
+    sel.value=val;
+    toast('Modifié !','success');
   };
   setTimeout(()=>P('ami').focus(),80);
 }
