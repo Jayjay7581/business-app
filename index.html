@@ -428,8 +428,8 @@ async function testMail(){
 }
 
 const TABS={
-  v1:{sid:SHEET1_ID,ws:'Pneus',dd:{conteneur:17,numero:18,prix:19}},
-  ft:{sid:SHEET1_ID,ws:'Frais transitaire',dd:{conteneur:7,prix:2},ddws:'Data'},
+  v1:{sid:SHEET1_ID,ws:'Pneus',dd:{conteneur:7,numero:1,prix:2},ddws:'Data'},
+  ft:{sid:SHEET1_ID,ws:'Frais transitaire',dd:{conteneur:4,prix:5}},
   v2:{sid:SHEET2_ID,ws:'Ventes',dd:{produit:8,prix:2,modele:1},ddws:'Data'}
 };
 async function handle(method,path,d){
@@ -477,13 +477,13 @@ async function handle(method,path,d){
       if(!oldV||!newV)throw new Error('vide');
       const cv=await colValues(t.sid,dws,col);
       const ris=[];
-      for(let i=(p[0]==='ft'&&p[2]==='conteneur')?0:1;i<cv.length;i++){if(String(cv[i]).trim()===oldV)ris.push(i);}
+      for(let i=(p[0]==='v1'&&p[2]==='conteneur')?0:1;i<cv.length;i++){if(String(cv[i]).trim()===oldV)ris.push(i);}
       if(!ris.length)throw new Error('Valeur introuvable dans la liste');
       for(const ri of ris){await putRange(t.sid,dws,colLetter(col)+(ri+1),[[newV]],'USER_ENTERED');}
       return{success:true};
     }
     if(!col)return[];
-    const vals=await uniqCol(t.sid,dws,col,p[0]==='ft'&&p[2]==='conteneur');
+    const vals=await uniqCol(t.sid,dws,col,p[0]==='v1'&&p[2]==='conteneur');
     if(p[2]==='conteneur')vals.sort(descNum);
     const useCol=(p[2]==='prix')?(p[0]==='ft'?0:1):(((p[0]==='v1'&&p[2]==='numero')||(p[0]==='v2'&&p[2]==='modele'))?2:-1);
     if(useCol>=0){
