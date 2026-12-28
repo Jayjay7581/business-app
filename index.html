@@ -142,19 +142,13 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
       </button>
   </div>
   <div id="top-menu">
-    <div class="menu-item active" id="menu-v1" onclick="switchTab('v1');closeMenu()">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="14" y2="13"/></svg>
-      Vente 1
+    <div class="menu-item active" id="menu-v1" onclick="switchTab('v1');closeMenu()">Vente 1
     </div>
-    <div class="menu-item" id="menu-ft" onclick="switchTab('ft');closeMenu()">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a7 7 0 0 1 7 7c0 4-7 13-7 13S5 13 5 9a7 7 0 0 1 7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
-      Frais transitaire
+    <div class="menu-item" id="menu-ft" onclick="switchTab('ft');closeMenu()">Frais transitaire
     </div>
-    <div class="menu-item" id="menu-v2" onclick="switchTab('v2');closeMenu()">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-      Vente 2
+    <div class="menu-item" id="menu-v2" onclick="switchTab('v2');closeMenu()">Vente 2
     </div>
-    <div class="menu-item" onclick="showSettings();closeMenu()">⚙️ Paramètres</div>
+    <div class="menu-item" onclick="showSettings();closeMenu()">Paramètres</div>
   </div>
   <div class="menu-overlay" id="menu-overlay" style="display:none" onclick="closeMenu()"></div>
 
@@ -164,9 +158,9 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   <div id="expenses-list"><div class="loading"><div class="spinner"></div> Chargement...</div></div>
   <div class="more-wrap"><button class="all-toggle" id="tb" onclick="toggleAll()">Tout voir</button></div>
   <div id="set-list" style="display:none;padding-top:8px">
-    <div class="menu-item" onclick="refreshAll(this);toast('Actualisation…')">🔄 Actualiser</div>
-    <div class="menu-item" id="menu-mail" onclick="openMail()">✉️ E-mails : <span id="mail-state">…</span></div>
-    <div class="menu-item" onclick="openColors()">🎨 Couleur</div>
+    <div class="menu-item" onclick="refreshAll(this);toast('Actualisation…')">Actualiser</div>
+    <div class="menu-item" id="menu-mail" onclick="openMail()">E-mails : <span id="mail-state">…</span></div>
+    <div class="menu-item" onclick="openColors()">Couleur</div>
     <div class="menu-item" onclick="mainView();logout()">Déconnexion</div>
     <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.4</span></div>
   </div>
