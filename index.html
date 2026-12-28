@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
 <title>Business</title>
 <style>
-:root{--bg:#1a1a1a;--bg2:#242424;--bg3:#2e2e2e;--green:#4caf50;--green2:#388e3c;--text:#f0f0f0;--text2:#aaa;--border:#3a3a3a;--red:#e53935;--orange:#ff9800}
+:root{--bg:#1a1a1a;--bg2:#242424;--bg3:#2e2e2e;--green:#4caf50;--green2:#388e3c;--text:#f0f0f0;--text2:#aaa;--border:#3a3a3a;--red:#e53935;--orange:#ff9800;--rgb:76,175,80;--on-accent:#fff}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;min-height:100vh}
 .user-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:var(--bg2);font-size:12px;color:var(--text2);border-bottom:1px solid var(--border);position:fixed;top:0;left:0;right:0;z-index:100;height:40px}
@@ -33,7 +33,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 .section-title{font-size:18px;font-weight:600}
 .section-right{display:flex;align-items:center;gap:10px}
 .all-toggle{font-size:12px;color:var(--green);cursor:pointer;padding:3px 10px;border-radius:20px;border:1px solid var(--green2);background:none}
-.fab{width:46px;height:46px;border-radius:50%;background:var(--green);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(76,175,80,.4);flex-shrink:0}
+.fab{width:46px;height:46px;border-radius:50%;background:var(--green);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(var(--rgb),.4);flex-shrink:0}
 .fab:active{transform:scale(.9)}
 .fab svg{width:26px;height:26px;fill:#fff}
 #expenses-list{padding:0 16px}
@@ -94,7 +94,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 #splash,#login-screen{position:fixed;inset:0;z-index:500;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;padding:24px}
 #login-screen{display:none}
 .splash-title{font-size:28px;font-weight:700;color:var(--green)}
-.login-btn{font-size:22px;padding:22px 64px;border:none;border-radius:16px;background:var(--green);color:#fff;font-weight:700;cursor:pointer;box-shadow:0 6px 24px rgba(76,175,80,.35)}
+.login-btn{font-size:22px;padding:22px 64px;border:none;border-radius:16px;background:var(--green);color:#fff;font-weight:700;cursor:pointer;box-shadow:0 6px 24px rgba(var(--rgb),.35)}
 .login-btn:active{transform:scale(.97)}
 .login-btn:disabled{opacity:.6}
 #login-error{color:var(--red);font-size:13px;text-align:center;max-width:320px;min-height:18px;word-break:break-word}
@@ -111,6 +111,16 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 .sep{border-top:1px solid var(--border);height:12px;margin-top:4px}
 .more-wrap{display:flex;justify-content:center;margin-top:4px}
 .all-toggle{font-size:13px;color:var(--text);padding:10px 16px;border-radius:12px;border-color:var(--green)}
+.fab{width:66px;height:48px;border-radius:12px}
+.fab svg{width:28px;height:28px;fill:var(--on-accent)}
+.user-bar{height:66px}
+#app{padding-top:78px}
+#top-menu{top:66px}
+.menu-item{min-height:58px;font-weight:700;margin:0 12px 6px}
+.login-btn,.bok{color:var(--on-accent)}
+.sw-row{display:flex;flex-wrap:wrap;gap:16px 14px;margin-bottom:20px}
+.sw{width:48px;height:48px;border-radius:50%;cursor:pointer;border:3px solid transparent;box-shadow:inset 0 0 0 2px var(--bg2)}
+.sw.on{border-color:var(--text)}
 </style>
 </head>
 <body>
@@ -123,7 +133,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 <div id="app" style="display:none">
   <div class="user-bar">
     <div style="display:flex;align-items:center;gap:10px">
-      <span onclick="toggleMenu()" style="cursor:pointer;display:flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></span>
+      <span onclick="toggleMenu()" style="cursor:pointer;display:flex;color:var(--green)"><svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></span>
       <span class="status-dot" id="dot"></span>
       <span id="sl" style="font-size:18px;font-weight:600;color:var(--text)">Vente 1</span>
     </div>
@@ -156,8 +166,9 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   <div id="set-list" style="display:none;padding-top:8px">
     <div class="menu-item" onclick="refreshAll(this);toast('Actualisation…')">🔄 Actualiser</div>
     <div class="menu-item" id="menu-mail" onclick="openMail()">✉️ E-mails : <span id="mail-state">…</span></div>
+    <div class="menu-item" onclick="openColors()">🎨 Couleur</div>
     <div class="menu-item" onclick="mainView();logout()">Déconnexion</div>
-    <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.3</span></div>
+    <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.4</span></div>
   </div>
 </div>
 
@@ -195,6 +206,10 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
       <button class="bok" onclick="saveMail()">Enregistrer</button>
     </div>
   </div>
+</div>
+<div class="amo" id="colo" onclick="if(event.target===this)closeColors()">
+  <div class="amb"><h3>Couleur</h3><div class="sw-row" id="sws"></div>
+    <div class="ambb"><button class="ban" onclick="closeColors()">Fermer</button></div></div>
 </div>
 <div class="toast" id="toast"></div>
 <div id="upd-bar" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:120;background:#166534;color:#fff;padding:12px 14px;font-size:14px;align-items:center;justify-content:space-between;gap:10px"><span>🔔 Mise à jour disponible <b id="upd-v"></b></span><button type="button" onclick="applyUpdate()" style="background:#fff;color:#166534;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px">Mettre à jour</button></div>
@@ -785,7 +800,7 @@ function updOnline(){const b=P('offline-bar');if(b)b.style.display=(navigator.on
 window.addEventListener('offline',updOnline);
 window.addEventListener('online',()=>{updOnline();const a=P('app');if(a&&a.style.display==='block'){loadData();loadContainers();}});
 updOnline();
-const APP_VERSION='1.3';
+const APP_VERSION='1.4';
 let updLast=0;
 function verNum(v){return String(v||'').split('.').map(x=>parseInt(x,10)||0);}
 function verNewer(a,b){const x=verNum(a),y=verNum(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -814,6 +829,16 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdat
 window.addEventListener('online',()=>checkUpdate(true));
 window.addEventListener('load',()=>setTimeout(()=>checkUpdate(true),1500));
 if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+
+const PAL=[['#4caf50','#388e3c'],['#2196f3','#1976d2'],['#3f51b5','#303f9f'],['#9c27b0','#7b1fa2'],['#e91e63','#c2185b'],['#ff7043','#e64a19'],['#009688','#00796b'],['#00bcd4','#0097a7'],['#ffc107','#ffa000'],['#8bc34a','#689f38']];
+function themeIdx(){const i=parseInt(lsGet('biz_theme'),10);return PAL[i]?i:0;}
+function lum(h){const n=parseInt(h.slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);};return .2126*f(n>>16)+.7152*f(n>>8&255)+.0722*f(n&255);}
+function applyTheme(i){const p=PAL[i],r=document.documentElement.style,n=parseInt(p[0].slice(1),16);r.setProperty('--green',p[0]);r.setProperty('--green2',p[1]);r.setProperty('--rgb',[n>>16,n>>8&255,n&255].join(','));r.setProperty('--on-accent',lum(p[0])>.45?'#1a1a1a':'#fff');}
+function drawColors(){P('sws').innerHTML=PAL.map((p,i)=>`<div class="sw${i===themeIdx()?' on':''}" style="background:${p[0]}" onclick="setTheme(${i})"></div>`).join('');}
+function setTheme(i){lsSet('biz_theme',String(i));applyTheme(i);drawColors();}
+function openColors(){drawColors();P('colo').classList.add('open');}
+function closeColors(){P('colo').classList.remove('open');}
+applyTheme(themeIdx());
 
 boot();
 </script>
