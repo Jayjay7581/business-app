@@ -129,6 +129,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 #b3 .menu-item.b3-go:active{background:var(--green2)}
 #b3 .b3-card{border:2px solid var(--green);border-radius:12px;background:var(--bg2);padding:12px 16px;margin:16px 0;line-height:2.2}
 #b3 .b3-card div{display:flex;justify-content:space-between;gap:12px}
+#b3-sum select{border:2px solid var(--green)}
 #b3 input{margin:12px 0!important;padding:16px!important}
 </style>
 </head>
@@ -190,7 +191,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     </div>
     <div class="field"><div class="field-label">Nom</div><div class="select-wrapper"><select class="field-select" id="b3-line" aria-label="Nom" onchange="b3Hint()"></select></div></div>
     <div class="field"><div class="field-label">Montant (PHP)</div><input class="field-select" id="b3-amt" inputmode="decimal" aria-label="Montant" oninput="b3Hint()"></div>
-    <div class="field" id="b3-hint" style="line-height:2"></div>
+    <div class="field" id="b3-hint" style="line-height:2;white-space:pre-line"></div>
   </div>
 </div>
 
@@ -1155,7 +1156,7 @@ function b3Hint(){
   if(!x){out.textContent='';return;}
   out.style.color=x.sign<0?'var(--red)':'var(--green)';
   out.textContent=(x.sign<0?'Envoi en négatif':'Envoi en positif')+(amt>0?' : '+b3Fmt(x.sign*amt):'')
-    +(b3Plat(x)&&amt>0?' · Manager : '+b3Fmt(-amt*0.3):'');
+    +(x.sign>0&&amt>0?'\n30 % : '+b3Fmt(amt*0.3)+(b3Plat(x)?' (déduit du Manager)':' (affichage seulement)'):'');
 }
 async function b3Save(){
   if(b3Busy)return;
