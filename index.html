@@ -1154,9 +1154,8 @@ function b3Close(){P('b3-mo').classList.remove('open');}
 function b3Hint(){
   const x=b3List[P('b3-line').value],amt=parseNum(P('b3-amt').value),out=P('b3-hint');
   if(!x){out.textContent='';return;}
-  out.style.color=x.sign<0?'var(--red)':'var(--green)';
-  out.textContent=(x.sign<0?'Envoi en négatif':'Envoi en positif')+(amt>0?' : '+b3Fmt(x.sign*amt):'')
-    +(x.sign>0&&amt>0?'\n30 % : '+b3Fmt(amt*0.3)+(b3Plat(x)?' (déduit du Manager)':' (affichage seulement)'):'');
+  out.style.color='var(--green)';
+  out.textContent=x.sign>0&&amt>0?'30 % : '+b3Fmt(amt*0.3):'';
 }
 async function b3Save(){
   if(b3Busy)return;
