@@ -148,6 +148,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     </div>
     <div class="menu-item" id="menu-v2" onclick="switchTab('v2');closeMenu()">Vente 2
     </div>
+    <div class="menu-item" id="menu-b3" style="display:none" onclick="openB3();closeMenu()">Business 3</div>
     <div class="menu-item" onclick="showSettings();closeMenu()">Paramètres</div>
   </div>
   <div class="menu-overlay" id="menu-overlay" style="display:none" onclick="closeMenu()"></div>
@@ -157,12 +158,22 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   <div class="sep" id="sep"></div>
   <div id="expenses-list"><div class="loading"><div class="spinner"></div> Chargement...</div></div>
   <div class="more-wrap"><button class="all-toggle" id="tb" onclick="toggleAll()">Tout voir</button></div>
+  <div id="b3" style="display:none;padding:8px 12px">
+    <label class="menu-item">Fichier Booking (.xls)<input type="file" hidden onchange="b3File(this,'Booking')"></label><label class="menu-item">Fichier Agoda (.csv)<input type="file" hidden onchange="b3File(this,'Agoda')"></label>
+    <div id="b3-res"></div>
+    <p><b>Virement reçu (PHP)</b></p>
+    <input id="b3-amt" inputmode="decimal" oninput="b3Part()" style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px;background:var(--bg2);color:var(--text);border:1px solid var(--green);border-radius:12px">
+    <div id="b3-part" style="font-size:18px;color:var(--green)">30 % : 0,00 PHP</div>
+    <input id="b3-month" type="month" style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px;background:var(--bg2);color:var(--text);border:1px solid var(--green);border-radius:12px">
+    <div class="menu-item" onclick="b3Transfer('Booking')">Ajouter virement Booking</div>
+    <div class="menu-item" onclick="b3Transfer('Agoda')">Ajouter virement Agoda</div>
+  </div>
   <div id="set-list" style="display:none;padding-top:8px">
     <div class="menu-item" onclick="refreshAll(this);toast('Actualisation…')">Actualiser</div>
     <div class="menu-item" id="menu-mail" onclick="openMail()">E-mails : <span id="mail-state">…</span></div>
     <div class="menu-item" onclick="openColors()">Couleur</div>
     <div class="menu-item" onclick="mainView();logout()">Déconnexion</div>
-    <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.4</span></div>
+    <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.5</span></div>
   </div>
 </div>
 
@@ -260,7 +271,7 @@ function showLogin(msg){
 }
 function startApp(){
   P('splash').style.display='none';P('login-screen').style.display='none';P('app').style.display='block';
-  updMailState();loadData();loadContainers();
+  updMailState();loadData();loadContainers();checkB3();
 }
 async function startLogin(){
   const b=P('login-btn');b.disabled=true;b.textContent='Connexion...';P('login-error').textContent='';
@@ -577,7 +588,7 @@ window.fetch=async function(input,init){
 
 function toggleMenu(){const m=P('top-menu');m.style.display=m.style.display==='block'?'none':'block';}
 function closeMenu(){P('top-menu').style.display='none';}
-function setView(set){['ctr-list','sep','expenses-list','tb','fab'].forEach(i=>P(i).style.display=set?'none':'');P('set-list').style.display=set?'block':'none';}
+function setView(set){['ctr-list','sep','expenses-list','tb','fab'].forEach(i=>P(i).style.display=set?'none':'');P('set-list').style.display=set?'block':'none';P('b3').style.display='none';}
 function showSettings(){setView(true);updMailState();P('sl').textContent='Paramètres';}
 function mainView(){setView(false);P('sl').textContent=TL[tab];}
 
@@ -794,7 +805,7 @@ function updOnline(){const b=P('offline-bar');if(b)b.style.display=(navigator.on
 window.addEventListener('offline',updOnline);
 window.addEventListener('online',()=>{updOnline();const a=P('app');if(a&&a.style.display==='block'){loadData();loadContainers();}});
 updOnline();
-const APP_VERSION='1.4';
+const APP_VERSION='1.5';
 let updLast=0;
 function verNum(v){return String(v||'').split('.').map(x=>parseInt(x,10)||0);}
 function verNewer(a,b){const x=verNum(a),y=verNum(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -823,6 +834,100 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdat
 window.addEventListener('online',()=>checkUpdate(true));
 window.addEventListener('load',()=>setTimeout(()=>checkUpdate(true),1500));
 if('serviceWorker' in navigator&&location.protocol==='https:'){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+
+// ---------- Business 3 : visible seulement pour B3_MAIL ----------
+const B3_MAIL='jayjay7591@gmail.com', B3_ID='1dxhepCsClRmrL83Q2dgPytFgps-ADUQHZAgLmq5oW2Y';
+let b3Rows=null, b3Busy=false;
+async function checkB3(){
+  P('menu-b3').style.display='none';
+  try{
+    const r=await NativeAuth.authorize({scope:SHEETS_SCOPE+' '+GMAIL_SCOPE+' https://www.googleapis.com/auth/userinfo.email',interactive:true});
+    const d=await (await rawFetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.accessToken}})).json();
+    if(String(d.email).toLowerCase()===B3_MAIL)P('menu-b3').style.display='';
+  }catch(e){diag('Business 3 : '+((e&&e.message)||e));}
+}
+function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';}
+const b3Fmt=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' PHP';
+const b3Get=(range,mode)=>sheets(B3_ID+'/values/'+encodeURIComponent(range)+'?valueRenderOption='+mode).then(d=>d.values||[]);
+const b3Free=(v,col)=>v.reduce((n,r,i)=>String(r[col]===undefined?'':r[col])!==''?i+4:n,3);
+function b3Lib(){
+  return window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;
+    s.onerror=()=>ko(new Error('Lecteur Excel non chargé (connexion ?)'));document.head.appendChild(s);});
+}
+async function b3File(input,plat){
+  const f=input.files[0],out=P('b3-res');input.value='';if(!f)return;
+  b3Rows=null;out.textContent='Lecture…';
+  try{
+    await b3Lib();
+    const bk=plat==='Booking';
+    const wb=bk?XLSX.read(await f.arrayBuffer(),{type:'array'}):XLSX.read(await f.text(),{type:'string',raw:true});
+    const t=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    const txt=v=>{const a=document.createElement('textarea');a.innerHTML=String(v);return a.value.replace(/\u00a0/g,' ').trim();};
+    const h=t[0].map(txt);
+    const col=(bk?['Statut','Arrivée','Nom du client',"Type d'hébergement",'Durée (nuits)','Tarif','Montant de la commission']
+      :['Status','StayDateFrom','Customer_Name','RoomType','No_of_night','ReferenceSellInclusive','Total_inclusive_rate'])
+      .map(n=>{const i=h.indexOf(n);if(i<0)throw new Error('Colonne absente : '+n+' (mauvais fichier ?)');return i;});
+    const list=[];
+    t.slice(1).forEach(row=>{
+      const x=col.map(i=>txt(row[i]===undefined?'':row[i])),st=x[0].toLowerCase();
+      if(!x[1]||(bk?st!=='ok':/^(annul|cancel)/.test(st)))return;
+      const rooms=bk?x[3].split(','):[x[3]];
+      const tarif=c=>c.includes('Double')?425:365.5, poids=rooms.reduce((s,c)=>s+tarif(c),0);
+      rooms.forEach(c=>{
+        if(!/Double|Single|Simple/.test(c))throw new Error('Chambre inconnue : '+c);
+        const part=tarif(c)/poids, brut=parseNum(x[5].replace('PHP',''))*part;
+        list.push({date:x[1],client:x[2],room:c.includes('Double')?'Double':'Simple',nights:parseNum(x[4]),
+          brut:brut,net:bk?brut-(parseNum(x[6].replace('PHP',''))||0)*part:parseNum(x[6])});
+      });
+    });
+    b3Rows={plat:plat,list:list};
+    out.innerHTML=['Simple','Double'].map(k=>{
+      const l=list.filter(r=>r.room===k),sum=p=>l.reduce((s,r)=>s+r[p],0);
+      return `<p><b>${plat} — chambre ${k.toLowerCase()}</b><br>${l.length} réservation(s), ${sum('nights')} nuit(s)<br>Total : ${b3Fmt(sum('brut'))}<br>Après commission : ${b3Fmt(sum('net'))}</p>`;
+    }).join('')+'<div class="menu-item" onclick="b3Send()">Envoyer dans le suivi</div>';
+  }catch(e){out.textContent='❌ '+e.message;}
+}
+async function b3Send(){
+  if(b3Busy||!b3Rows)return;b3Busy=true;
+  const {plat,list}=b3Rows;
+  try{
+    const v=await b3Get("'Détails'!A3:J500",'UNFORMATTED_VALUE');
+    const key=(d,c,p,r)=>[d,c,p,r].join('|').toLowerCase(),seen={};
+    v.forEach(r=>{if(typeof r[0]!=='number')return;
+      const k=key(new Date(Date.UTC(1899,11,30)+Math.floor(r[0])*86400000).toISOString().slice(0,10),r[1],r[2],r[3]);
+      seen[k]=(seen[k]||0)+1;});
+    const add=list.filter(r=>{const k=key(r.date,r.client,plat,r.room);if(seen[k]){seen[k]--;return false;}return true;});
+    if(add.length){
+      const n=b3Free(v,0),end=n+add.length-1;
+      if(end>500)throw new Error('Détails : 500 lignes max');
+      await putRange(B3_ID,'Détails','A'+n+':E'+end,add.map(r=>[r.date,r.client,plat,r.room,r.nights]),'USER_ENTERED');
+      const line=plat==='Booking'?19:20,range='D'+line+':E'+line;
+      const cur=(await b3Get("'Port Barton'!"+range,'FORMULA'))[0]||[];
+      const next=['Double','Simple'].map((k,i)=>{
+        const plus=add.filter(r=>r.room===k).reduce((s,r)=>s+r.nights,0),s=String(cur[i]===undefined?'':cur[i]);
+        return !plus?s:!s?String(plus):(s[0]==='='?s:'='+s)+'+'+plus;});
+      await putRange(B3_ID,'Port Barton',range,[next],'USER_ENTERED');
+    }
+    toast(add.length+' ajoutée(s), '+(list.length-add.length)+' déjà présente(s)','success');
+  }catch(e){toast('❌ '+e.message,'error');}
+  b3Busy=false;
+}
+function b3Part(){P('b3-part').textContent='30 % : '+b3Fmt(parseNum(P('b3-amt').value)*0.3);}
+async function b3Transfer(plat){
+  const amt=parseNum(P('b3-amt').value),m=P('b3-month').value;
+  if(b3Busy)return;
+  if(!(amt>0)||!m){toast('Vérifie le montant et le mois','error');return;}
+  if(!confirm('Virement '+plat+' '+m+' : '+b3Fmt(amt)+'\nManager 30 % : -'+b3Fmt(amt*0.3)))return;
+  b3Busy=true;
+  try{
+    const n=b3Free(await b3Get("'Détails'!A3:J500",'UNFORMATTED_VALUE'),7);
+    if(n>500)throw new Error('Détails : 500 lignes max');
+    await putRange(B3_ID,'Détails','H'+n+':J'+n,[[m+'-01',plat,amt]],'USER_ENTERED');
+    P('b3-amt').value='';b3Part();toast('Virement enregistré','success');
+  }catch(e){toast('❌ '+e.message,'error');}
+  b3Busy=false;
+}
 
 const PAL=[['#4caf50','#388e3c'],['#2196f3','#1976d2'],['#3f51b5','#303f9f'],['#9c27b0','#7b1fa2'],['#e91e63','#c2185b'],['#ff7043','#e64a19'],['#009688','#00796b'],['#00bcd4','#0097a7'],['#ffc107','#ffa000'],['#8bc34a','#689f38']];
 function themeIdx(){const i=parseInt(lsGet('biz_theme'),10);return PAL[i]?i:0;}
