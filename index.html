@@ -846,19 +846,100 @@ async function checkB3(){
     if(String(d.email).toLowerCase()===B3_MAIL)P('menu-b3').style.display='';
   }catch(e){diag('Business 3 : '+((e&&e.message)||e));}
 }
-function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';if(!P('b3-month').value)P('b3-month').value=todayISO().slice(0,7);}
+function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';if(!P('b3-month').value)P('b3-month').value=todayISO().slice(0,7);b3Migrate();}
 const b3Fmt=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' PHP';
 const b3Get=(range,mode)=>sheets(B3_ID+'/values/'+encodeURIComponent(range)+'?valueRenderOption='+mode).then(d=>d.values||[]);
-const b3Free=(v,col,first)=>v.reduce((n,r,i)=>String(r[col]===undefined?'':r[col])!==''?first+i+1:n,first);
-// tableau de suivi dans l'onglet Port Barton : créé sous le contenu existant, retrouvé ensuite par son titre
-async function b3Table(){
-  const all=await b3Get("'Port Barton'",'FORMULA');
+// vrai nom de l'onglet (tolère espaces en trop et majuscules ; prend l'onglet unique s'il n'y en a qu'un)
+let B3_WS='Port Barton';
+async function b3Tab(){
+  const m=await sheets(B3_ID+'?fields='+encodeURIComponent('sheets.properties(title)'));
+  const names=(m.sheets||[]).map(s=>s.properties.title),norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const found=names.find(n=>norm(n)==='portbarton')||names.find(n=>norm(n).includes('portbarton'))||(names.length===1?names[0]:'');
+  if(!found)throw new Error('Onglet Port Barton introuvable. Onglets du fichier : '+names.join(', '));
+  B3_WS=found;
+}
+// tableau par mois en A31:K45 : chaque envoi s'ajoute aux cases existantes
+const B3_TITLE='Nuits et montants par mois';
+const B3_HEAD=['Mois','Booking double','Booking simple','Agoda double','Agoda simple','Total double','Total simple','Total nuits','Reçu Booking','Reçu Agoda','Manager 30 %'];
+const B3_COLORS=['BBDEFB','F8BBD0','C8E6C9','FFF9C4','D1C4E9','FFCCBC','B2EBF2','DCEDC8','FFE0B2','CFD8DC','90CAF9','FFCC80'];
+const B3_EPOCH=Date.UTC(1899,11,30);
+const b3Serial=v=>{if(typeof v==='number')return Math.floor(v);const m=String(v).match(/^(\d{4})-(\d\d)-(\d\d)$/);return m?(Date.UTC(+m[1],m[2]-1,+m[3])-B3_EPOCH)/864e5:null;};
+// ancienne liste détaillée « Réservations » (reprise dans le tableau puis effacée)
+const b3Block=rows=>{let n=0;const full=c=>c!==undefined&&c!=='';while(n<rows.length&&(full(rows[n][0])||full(rows[n][7])))n++;return rows.slice(0,n);};
+function b3Plus(cur,n){
+  if(typeof cur==='number'||cur===undefined||cur==='')return Math.round(((cur||0)+n)*100)/100;
+  if(String(cur)[0]==='=')return cur+'+'+Math.round(n*100)+'/100';
+  throw new Error('Une case du tableau contient du texte : '+cur);
+}
+// adds = [date, colonne, valeur] ; colonnes 0 à 3 = nuits (B à E), 4 et 5 = reçu Booking / Agoda
+async function b3Write(adds){
+  await b3Tab();
+  const all=await b3Get(qs(B3_WS),'FORMULA');
+  const exists=(all[30]||[])[0]===B3_TITLE;
   const i=all.findIndex(r=>r[0]==='Réservations');
-  if(i>=0)return{first:i+3,rows:all.slice(i+2)};
-  const t=Math.max(all.length,20)+3;
-  await putRange(B3_ID,'Port Barton','A'+t+':J'+(t+1),[['Réservations','','','','','','','Virements','',''],
-    ['Date','Client','Plateforme','Chambre','Nuits','','','Mois','Plateforme','Montant (PHP)']],'RAW');
-  return{first:t+2,rows:[]};
+  const block=i>=0?b3Block(all.slice(i)):[];
+  const months={};
+  const get=d=>{const x=new Date(B3_EPOCH+d*864e5),s=(Date.UTC(x.getUTCFullYear(),x.getUTCMonth(),1)-B3_EPOCH)/864e5;
+    return months[s]||(months[s]={s:s,m:x.getUTCMonth(),v:['','','','','','']});};
+  const add=(d,c,n)=>{const m=get(d);m.v[c]=b3Plus(m.v[c],n);};
+  if(exists){
+    for(let k=33;k<all.length&&typeof all[k][0]==='number';k++){
+      const r=all[k];get(r[0]).v=[1,2,3,4,8,9].map(c=>r[c]===undefined?'':r[c]);
+    }
+  }else{
+    const ok=p=>p==='Booking'||p==='Agoda';
+    block.slice(2).forEach(r=>{
+      const d=b3Serial(r[0]),v=b3Serial(r[7]);
+      if(d!==null&&ok(r[2]))add(d,(r[2]==='Agoda'?2:0)+(r[3]==='Simple'?1:0),Number(r[4])||0);
+      if(v!==null&&ok(r[8]))add(v,r[8]==='Agoda'?5:4,Number(r[9])||0);
+    });
+  }
+  adds.forEach(a=>add(a[0],a[1],a[2]));
+  const list=Object.values(months).sort((a,b)=>a.s-b.s),end=33+Math.max(12,list.length);
+  const inBlock=k=>i>=0&&k>=i&&k<i+block.length;
+  if(!exists&&all.some((r,k)=>k>=30&&k<end&&!inBlock(k)&&r.slice(0,11).some(c=>c!=='')))throw new Error('Lignes 31 à '+end+' déjà occupées dans '+B3_WS);
+  const values=[[B3_TITLE].concat(Array(10).fill('')),B3_HEAD,['CUMUL'].concat('BCDEFGHIJK'.split('').map(L=>'=SUM('+L+'34:'+L+end+')'))];
+  for(let l=34;l<=end;l++){const m=list[l-34];
+    values.push(m?[m.s,...m.v.slice(0,4),'=B'+l+'+D'+l,'=C'+l+'+E'+l,'=F'+l+'+G'+l,...m.v.slice(4),'=-(I'+l+'+J'+l+')*30%']:Array(11).fill(''));}
+  await putRange(B3_ID,B3_WS,'A31:K'+end,values,'USER_ENTERED');
+  // les montants sont écrits : une erreur ensuite ne doit pas faire renvoyer les mêmes données
+  try{await b3Style(list,end,i,block.length);}
+  catch(e){diag('Business 3 : '+e.message);}
+}
+async function b3Style(list,end,i,size){
+  if(size){ // efface l'ancienne liste, sans toucher au tableau
+    const clear=(a,b)=>a>b?null:sheets(B3_ID+'/values/'+encodeURIComponent(qs(B3_WS)+'!A'+a+':J'+b)+':clear',{method:'POST',body:'{}'});
+    await clear(i+1,Math.min(i+size,30));
+    await clear(Math.max(i+1,end+1),i+size);
+  }
+  const meta=await sheets(B3_ID+'?fields='+encodeURIComponent('sheets.properties(sheetId,title)'));
+  const id=meta.sheets.find(s=>s.properties.title===B3_WS).properties.sheetId;
+  const rgb=h=>({red:parseInt(h.slice(0,2),16)/255,green:parseInt(h.slice(2,4),16)/255,blue:parseInt(h.slice(4),16)/255});
+  const area=(r1,r2,c1,c2)=>({sheetId:id,startRowIndex:r1-1,endRowIndex:r2,startColumnIndex:c1,endColumnIndex:c2});
+  const fmt=(range,bg,o)=>{const f={backgroundColor:rgb(bg),horizontalAlignment:'CENTER',wrapStrategy:'WRAP',
+      textFormat:{bold:!!o.bold,fontSize:o.size||10,foregroundColor:rgb(o.color||'000000')}};
+    if(o.pat)f.numberFormat={type:o.type||'NUMBER',pattern:o.pat};
+    return{repeatCell:{range:range,cell:{userEnteredFormat:f},fields:'userEnteredFormat'}};};
+  const money='#,##0.00;-#,##0.00;"-"',line={style:'SOLID',color:rgb('BDBDBD')};
+  const req=[{unmergeCells:{range:area(31,31,0,11)}},{mergeCells:{range:area(31,31,0,11),mergeType:'MERGE_ALL'}},
+    fmt(area(31,31,0,11),'1A1A1A',{bold:true,size:14,color:'FFFFFF'}),
+    fmt(area(32,32,0,11),'2E7D32',{bold:true,color:'FFFFFF'}),
+    fmt(area(33,33,0,8),'C8E6C9',{bold:true,pat:'0'}),fmt(area(33,33,8,11),'C8E6C9',{bold:true,pat:money})];
+  for(let l=34;l<=end;l++){const m=list[l-34],bg=m?B3_COLORS[m.m]:'FFFFFF';
+    req.push(fmt(area(l,l,0,1),bg,{bold:true,type:'DATE',pat:'mmmm yyyy'}),fmt(area(l,l,1,7),bg,{pat:'0'}),
+      fmt(area(l,l,7,8),bg,{bold:true,pat:'0'}),fmt(area(l,l,8,10),bg,{bold:true,pat:money}),fmt(area(l,l,10,11),bg,{color:'C00000',pat:money}));}
+  req.push({updateBorders:{range:area(32,end,0,11),top:line,bottom:line,left:line,right:line,innerHorizontal:line,innerVertical:line}});
+  if(size)req.push({updateDimensionProperties:{range:{sheetId:id,dimension:'ROWS',startIndex:i,endIndex:i+size},properties:{hiddenByUser:false},fields:'hiddenByUser'}});
+  await sheets(B3_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:req})});
+}
+// à l'ouverture : remplace l'ancienne liste détaillée par le tableau
+async function b3Migrate(){
+  if(b3Busy)return;b3Busy=true;
+  try{
+    await b3Tab();
+    if((await b3Get(qs(B3_WS),'FORMULA')).some(r=>r[0]==='Réservations')){await b3Write([]);toast('Liste remplacée par le tableau','success');}
+  }catch(e){toast('❌ '+e.message,'error');}
+  b3Busy=false;
 }
 function b3Lib(){
   return window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');
@@ -921,17 +1002,11 @@ async function b3Send(){
   if(b3Busy||!b3Rows)return;b3Busy=true;
   const {plat,list}=b3Rows;
   try{
-    const {first,rows:v}=await b3Table();
-    const key=(d,c,p,r)=>[d,c,p,r].join('|').toLowerCase(),seen={};
-    v.forEach(r=>{if(typeof r[0]!=='number')return;
-      const k=key(new Date(Date.UTC(1899,11,30)+Math.floor(r[0])*86400000).toISOString().slice(0,10),r[1],r[2],r[3]);
-      seen[k]=(seen[k]||0)+1;});
-    const add=list.filter(r=>{const k=key(r.date,r.client,plat,r.room);if(seen[k]){seen[k]--;return false;}return true;});
-    if(add.length){
-      const n=b3Free(v,0,first),end=n+add.length-1;
-      await putRange(B3_ID,'Port Barton','A'+n+':E'+end,add.map(r=>[r.date,r.client,plat,r.room,r.nights]),'USER_ENTERED');
-    }
-    toast(add.length+' ajoutée(s), '+(list.length-add.length)+' déjà présente(s)','success');
+    const adds=list.map(r=>{const d=b3Serial(r.date);if(d===null)throw new Error('Date non reconnue : '+r.date);
+      return[d,(plat==='Agoda'?2:0)+(r.room==='Simple'?1:0),r.nights];});
+    await b3Write(adds);
+    b3Rows=null;P('b3-res').textContent='✅ Envoyé dans le suivi';
+    toast(adds.reduce((s,a)=>s+a[2],0)+' nuit(s) ajoutée(s)','success');
   }catch(e){toast('❌ '+e.message,'error');}
   b3Busy=false;
 }
@@ -953,16 +1028,17 @@ async function b3Transfer(plat){
   if(!confirm('Virement '+plat+' '+m+' : '+b3Fmt(amt)+'\nManager 30 % : -'+b3Fmt(amt*0.3)))return;
   b3Busy=true;
   try{
-    const {first,rows}=await b3Table(),n=b3Free(rows,7,first);
-    const col=await b3Get("'Port Barton'!B15:B20",'FORMULA'),line=plat==='Booking'?19:20;
+    await b3Tab();
+    const col=await b3Get(qs(B3_WS)+'!B15:B20','FORMULA'),line=plat==='Booking'?19:20;
     const loc=(await sheets(B3_ID+'?fields=properties.locale')).properties.locale;
     const dec=new Intl.NumberFormat(loc.replace('_','-')).format(1.5).includes(',')?',':'.';
     const val=(l,x)=>b3Add((col[l-15]||[])[0],x,'B'+l,dec);
-    const data=[['H'+n+':J'+n,[m+'-01',plat,amt]],['B15',[val(15,-amt*0.3)]],['B'+line,[val(line,amt)]]]
-      .map(d=>({range:"'Port Barton'!"+d[0],values:[d[1]]}));
-    await ensureRows(B3_ID,'Port Barton',n);
+    const data=[['B15',[val(15,-amt*0.3)]],['B'+line,[val(line,amt)]]]
+      .map(d=>({range:qs(B3_WS)+'!'+d[0],values:[d[1]]}));
     await sheets(B3_ID+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})});
-    P('b3-amt').value='';b3Part();toast('Virement enregistré','success');
+    P('b3-amt').value='';b3Part();
+    try{await b3Write([[b3Serial(m+'-01'),plat==='Agoda'?5:4,amt]]);toast('Virement enregistré','success');}
+    catch(e){toast('B15 et B'+line+' enregistrées, mais tableau non mis à jour : '+e.message,'error');}
   }catch(e){toast('❌ '+e.message,'error');}
   b3Busy=false;
 }
