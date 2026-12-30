@@ -146,7 +146,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
       <span class="status-dot" id="dot"></span>
       <span id="sl" style="font-size:18px;font-weight:600;color:var(--text)">Vente 1</span>
     </div>
-    <button class="fab" id="fab" onclick="closeMenu();openForm()">
+    <button class="fab" id="fab" onclick="closeMenu();P('b3').style.display==='block'?b3Form():openForm()">
         <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
       </button>
   </div>
@@ -170,11 +170,6 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   <div id="b3" style="display:none;padding:8px 12px">
     <label class="menu-item">Fichier Booking ou Agoda<input type="file" hidden onchange="b3File(this)"></label>
     <div id="b3-res"></div>
-    <p><b>Virement reçu (PHP)</b></p>
-    <input id="b3-amt" inputmode="decimal" oninput="b3Part()" style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px;background:var(--bg2);color:var(--text);border:1px solid var(--green);border-radius:12px">
-    <div id="b3-part" style="font-size:18px;color:var(--green)">30 % : 0,00 PHP</div>
-    <div class="menu-item" onclick="b3Transfer('Booking')">Ajouter virement Booking</div>
-    <div class="menu-item" onclick="b3Transfer('Agoda')">Ajouter virement Agoda</div>
     <div id="b3-sum"></div>
   </div>
   <div id="set-list" style="display:none;padding-top:8px">
@@ -186,12 +181,25 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   </div>
 </div>
 
+<div class="modal-overlay" id="b3-mo" onclick="if(event.target===this)b3Close()">
+  <div class="modal">
+    <div class="modal-header">
+      <button class="modal-cancel" onclick="b3Close()">Annuler</button>
+      <span class="modal-title">Nouvelle écriture</span>
+      <button class="modal-save" id="b3-save" onclick="b3Save()">Enregistrer</button>
+    </div>
+    <div class="field"><div class="field-label">Nom</div><div class="select-wrapper"><select class="field-select" id="b3-line" aria-label="Nom" onchange="b3Hint()"></select></div></div>
+    <div class="field"><div class="field-label">Montant (PHP)</div><input class="field-select" id="b3-amt" inputmode="decimal" aria-label="Montant" oninput="b3Hint()"></div>
+    <div class="field" id="b3-hint" style="line-height:2"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="mo" onclick="if(event.target===this)closeForm()">
   <div class="modal">
     <div class="modal-header">
-      <button class="modal-cancel" onclick="closeForm()">Cancel</button>
+      <button class="modal-cancel" onclick="closeForm()">Annuler</button>
       <span class="modal-title" id="mtt">Nouvelle entrée</span>
-      <button class="modal-save" id="msb" onclick="submitForm()">Save</button>
+      <button class="modal-save" id="msb" onclick="submitForm()">Enregistrer</button>
     </div>
     <div id="mf"></div>
   </div>
@@ -204,6 +212,15 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     <div class="ambb">
       <button class="ban" onclick="closeAM()">Annuler</button>
       <button class="bok" onclick="confAM()">Ajouter</button>
+    </div>
+  </div>
+</div>
+<div class="amo" id="ask" onclick="if(event.target===this)repondre(false)">
+  <div class="amb">
+    <h3 id="ask-txt" style="white-space:pre-line;line-height:1.7"></h3>
+    <div class="ambb">
+      <button class="ban" onclick="repondre(false)">Annuler</button>
+      <button class="bok" onclick="repondre(true)">Confirmer</button>
     </div>
   </div>
 </div>
@@ -264,8 +281,8 @@ function diag(msg){
     el.textContent=(el.textContent?el.textContent+'\n':'')+msg;
     if(/Échec|Erreur|erreur|introuvable|rejetée/.test(msg))el.style.display='block';}catch(e){}
 }
-window.addEventListener('error',ev=>diag('Erreur JS : '+(ev.message||ev.error)));
-window.addEventListener('unhandledrejection',ev=>diag('Promesse rejetée : '+((ev.reason&&ev.reason.message)||ev.reason)));
+window.addEventListener('error',ev=>diag('Erreur JS : '+friendlyErr(ev.message||ev.error)));
+window.addEventListener('unhandledrejection',ev=>diag('Promesse rejetée : '+friendlyErr(ev.reason)));
 
 async function getToken(interactive){
   if(!NativeAuth)throw new Error('Plugin Android introuvable');
@@ -285,7 +302,7 @@ function startApp(){
 async function startLogin(){
   const b=P('login-btn');b.disabled=true;b.textContent='Connexion...';P('login-error').textContent='';
   try{await getToken(true);startApp();}
-  catch(e){P('login-error').textContent='❌ '+((e&&e.message)||e);}
+  catch(e){P('login-error').textContent='❌ '+friendlyErr(e);}
   b.disabled=false;b.textContent='Se connecter';
 }
 async function logout(){
@@ -297,7 +314,7 @@ async function boot(){
   try{await getToken(false);startApp();return;}catch(e){}
   // pas de session : ouvrir directement la fenêtre Google
   try{await getToken(true);startApp();}
-  catch(e){showLogin('❌ '+((e&&e.message)||e));}
+  catch(e){showLogin('❌ '+friendlyErr(e));}
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&IS_NATIVE&&P('app').style.display==='block')getToken(false).catch(()=>{});
@@ -431,7 +448,7 @@ async function sendEmail(kind,subject,body){
     const to=(await mailTo())[kind];
     if(!to.length)throw new Error("aucune adresse dans l'onglet Data");
     await gmailSend(to,subject,body);
-  }catch(e){toast('E-mail non envoyé : '+String((e&&e.message)||e).slice(0,70),'error');}
+  }catch(e){toast('E-mail non envoyé : '+friendlyErr(e).slice(0,70),'error');}
 }
 function updMailState(){
   const s=P('mail-state');if(s)s.textContent=mailOn()?'activés':'désactivés';
@@ -461,8 +478,8 @@ async function testMail(){
     const t=await mailTo();
     const to=[...new Set([].concat(t.vente1,t.frais,t.vente2))];
     if(!to.length){setMailMsg("Aucune adresse dans l'onglet Data",true);return;}
-    await gmailSend(to,'Test – Business',ewrap('✅','Test e-mail','#166534',erow('Application','Business',true),'Statut','OK'));
-    setMailMsg('Test envoyé à '+to.join(', '));
+    await gmailSend(to,'Essai – Business',ewrap('✅','E-mail d’essai','#166534',erow('Application','Business',true),'Statut','OK'));
+    setMailMsg('Essai envoyé à '+to.join(', '));
   }catch(e){setMailMsg('Échec : '+friendlyErr(e),true);}
 }
 
@@ -666,7 +683,20 @@ async function loadData(){
   }catch(e){if(t===tab)P('expenses-list').innerHTML=`<div class="empty-state" style="color:var(--red)">❌ ${esc(friendlyErr(e))}<br><button class="all-toggle" style="margin-top:12px" onclick="loadData()">Réessayer</button></div>`;}
 }
 
-function friendlyErr(e){const m=String((e&&e.message)||e||'');return /failed to fetch|networkerror|load failed|network request failed/i.test(m)?'Pas de connexion internet':m;}
+function friendlyErr(e){
+  const m=String((e&&e.message)||e||''),nu=m.replace(/'[^']*'|"[^"]*"|\[[^\]]*\]/g,'');
+  if(!/^[\x00-\x7F]*$/.test(nu))return m; // déjà en français
+  const f=[[/failed to fetch|networkerror|load failed|network request failed|unable to resolve host|timed? ?out/i,'Pas de connexion internet'],
+    [/permission|forbidden|insufficient|access.?denied/i,'Accès refusé par Google'],
+    [/unauthenticated|authentication credentials|login required|invalid_token|invalid_grant/i,'Session expirée, reconnectez-vous'],
+    [/quota|rate.?limit|too many requests/i,'Trop de demandes, réessayez dans une minute'],
+    [/cancell?ed|12501/i,'Connexion annulée'],
+    [/not found|unable to parse range/i,'Élément introuvable']].find(x=>x[0].test(nu));
+  if(f)return f[1];
+  return /\b(the|is|of|to|not|cannot|invalid|error|failed|undefined|null|exceeds|unexpected|unsupported|corrupted?|value|request|was|with)\b/i.test(nu)?'Erreur technique':m;
+}
+function repondre(ok){P('ask').classList.remove('open');const f=repondre.suite;repondre.suite=null;if(f)f(ok);}
+function demander(texte){return new Promise(ok=>{repondre.suite=ok;P('ask-txt').textContent=texte;P('ask').classList.add('open');});}
 
 function render(){
   const data=cache[tab]||[];const c15=cut15();
@@ -723,7 +753,7 @@ function fillForm(ed){
 }
 async function deleteSale(){
   if(!editCtx)return;
-  if(!confirm('Supprimer définitivement cette vente ?'))return;
+  if(!await demander('Supprimer définitivement cette vente ?'))return;
   const b=P('del-btn');if(b)b.disabled=true;
   try{
     if(navigator.onLine===false)throw new Error('Pas de connexion internet');
@@ -731,7 +761,7 @@ async function deleteSale(){
     const r=await fetch(B+'/api/'+ec.tab+'/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({row:ec.row,old:ec.old})});
     const d=await r.json();if(d.error)throw new Error(d.error);
     toast('Vente supprimée','success');closeForm();cache[ec.tab]=null;setTimeout(()=>{loadData();loadContainers();},500);
-  }catch(e){toast('Erreur: '+friendlyErr(e),'error');if(b)b.disabled=false;}
+  }catch(e){toast('Erreur : '+friendlyErr(e),'error');if(b)b.disabled=false;}
 }
 async function buildForm(){
   const ed=editCtx;
@@ -746,10 +776,10 @@ async function buildForm(){
     if(ed)h+='<div class="field" style="padding-bottom:20px"><button class="add-option-btn" id="del-btn" type="button" style="color:var(--red);border-color:var(--red);text-align:center" onclick="deleteSale()">🗑 Supprimer cette vente</button></div>';
     P('mf').innerHTML=h;updD();
     if(ed)fillForm(ed);
-  }catch(e){P('mf').innerHTML=`<div class="empty-state" style="color:var(--red)">Erreur: ${e.message}</div>`;}
+  }catch(e){P('mf').innerHTML=`<div class="empty-state" style="color:var(--red)">Erreur : ${friendlyErr(e)}</div>`;}
 }
 
-async function fd2(t,src){try{const r=await fetch(B+'/api/'+t+'/dropdown/'+src);const d=await r.json();if(d&&d.error){toast('Liste '+src+' : '+String(d.error).slice(0,90),'error');return[];}return(Array.isArray(d)||(d&&Array.isArray(d.top)))?d:[];}catch(e){toast('Liste '+src+' : '+String((e&&e.message)||e).slice(0,90),'error');return[];}}
+async function fd2(t,src){try{const r=await fetch(B+'/api/'+t+'/dropdown/'+src);const d=await r.json();if(d&&d.error){toast('Liste '+src+' : '+String(d.error).slice(0,90),'error');return[];}return(Array.isArray(d)||(d&&Array.isArray(d.top)))?d:[];}catch(e){toast('Liste '+src+' : '+friendlyErr(e).slice(0,90),'error');return[];}}
 function bo(opts){const op=o=>`<option value="${esc(o)}">${esc(o)}</option>`;if(opts&&Array.isArray(opts.top)){return(opts.top.length?`<optgroup label="Les plus utilisées">${opts.top.map(op).join('')}</optgroup>`:'')+(opts.rest.length?`<optgroup label="Autres">${opts.rest.map(op).join('')}</optgroup>`:'');}return opts.map(op).join('');}
 function bs(id,label,opts,t,req){return`<div class="field"><div class="field-label">${label}${req?' <span class="req">*</span>':''}</div><div class="select-wrapper"><select class="field-select" id="f-${id}"><option value="">Sélectionner...</option>${bo(opts)}</select></div>${(id==='conteneur'||(t==='v2'&&id==='produit'))?'':`<button class="add-option-btn" type="button" onclick="openAM('${t}','${id}','${label}')">＋ Ajouter une valeur</button>`}${(t==='v1'||t==='v2'||id==='conteneur')?`<button class="add-option-btn" type="button" onclick="openEM('${t}','${id}','${label}')">✎ Modifier la valeur choisie</button>`:''}</div>`;}
 function bst(id,label){return`<div class="field"><div class="field-label">${label}</div><div class="stepper"><button class="step-btn" type="button" onclick="sp('${id}',-1)">−</button><input type="number" id="f-${id}" value="1" min="0" inputmode="numeric"/><button class="step-btn" type="button" onclick="sp('${id}',1)">+</button></div></div>`;}
@@ -774,7 +804,7 @@ async function submitForm(){
     const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const d=await r.json();if(d.error)throw new Error(d.error);
     toast(editing?'Modifié !':'Enregistré !','success');closeForm();cache[tab]=null;setTimeout(()=>{loadData();loadContainers();},500);
-  }catch(e){toast('Erreur: '+friendlyErr(e),'error');}
+  }catch(e){toast('Erreur : '+friendlyErr(e),'error');}
   btn.disabled=false;
 }
 
@@ -853,9 +883,9 @@ async function checkB3(){
     const r=await NativeAuth.authorize({scope:SHEETS_SCOPE+' '+GMAIL_SCOPE+' https://www.googleapis.com/auth/userinfo.email',interactive:true});
     const d=await (await rawFetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.accessToken}})).json();
     if(String(d.email).toLowerCase()===B3_MAIL)P('menu-b3').style.display='';
-  }catch(e){diag('Business 3 : '+((e&&e.message)||e));}
+  }catch(e){diag('Business 3 : '+friendlyErr(e));}
 }
-function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';b3Migrate().then(b3Show);}
+function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';P('fab').style.display='';b3Migrate().then(b3Show);}
 const b3Fmt=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' PHP';
 const b3Get=(range,mode)=>sheets(B3_ID+'/values/'+encodeURIComponent(range)+'?valueRenderOption='+mode).then(d=>d.values||[]);
 // vrai nom de l'onglet (tolère espaces en trop et majuscules ; prend l'onglet unique s'il n'y en a qu'un)
@@ -884,8 +914,8 @@ function b3Plus(cur,n){
 async function b3Write(adds){
   await b3Tab();
   const all=await b3Get(qs(B3_WS),'FORMULA');
-  const exists=(all[30]||[])[0]===B3_TITLE;
-  const wide=exists&&(all[31]||[])[11]==='Montant Booking';
+  const t=all.findIndex(r=>r[0]===B3_TITLE),exists=t>=0,top=exists?t+1:31;
+  const wide=exists&&(all[t+1]||[])[11]==='Montant Booking';
   const i=all.findIndex(r=>r[0]==='Réservations');
   const block=i>=0?b3Block(all.slice(i)):[];
   const months={};
@@ -893,7 +923,7 @@ async function b3Write(adds){
     return months[s]||(months[s]={s:s,m:x.getUTCMonth(),v:Array(6).fill('')});};
   const add=(d,c,n)=>{const m=get(d);m.v[c]=b3Plus(m.v[c],n);};
   if(exists){
-    for(let k=33;k<all.length&&typeof all[k][0]==='number';k++){
+    for(let k=t+3;k<all.length&&typeof all[k][0]==='number';k++){
       const r=all[k];get(r[0]).v=[1,2,3,4,8,9].map(c=>r[c]===undefined?'':r[c]);
       // ancienne disposition : les montants des colonnes L et M passent en I et J
       if(wide)[11,12].forEach((c,j)=>{if(r[c]!==undefined&&r[c]!=='')get(r[0]).v[4+j]=r[c];});
@@ -910,30 +940,30 @@ async function b3Write(adds){
   const sums=new Map(); // additionnés par mois avant d'arrondir
   adds.forEach(([d,c,n])=>{const m=get(d),v=sums.get(m)||{};v[c]=(v[c]||0)+n;sums.set(m,v);});
   sums.forEach((v,m)=>Object.keys(v).forEach(c=>{m.v[c]=Math.round(v[c]*100)/100;}));
-  const list=Object.values(months).sort((a,b)=>a.s-b.s),end=33+Math.max(12,list.length);
+  const list=Object.values(months).sort((a,b)=>a.s-b.s),end=top+2+Math.max(12,list.length);
   const inBlock=k=>i>=0&&k>=i&&k<i+block.length;
-  if(!exists&&all.some((r,k)=>k>=30&&k<end&&!inBlock(k)&&r.slice(0,11).some(c=>c!=='')))throw new Error('Lignes 31 à '+end+' déjà occupées dans '+B3_WS);
-  const values=[[B3_TITLE].concat(Array(10).fill('')),B3_HEAD,['CUMUL'].concat('BCDEFGHIJK'.split('').map(L=>'=SUM('+L+'34:'+L+end+')'))];
-  for(let l=34;l<=end;l++){const m=list[l-34];
+  if(!exists&&all.some((r,k)=>k>=top-1&&k<end&&!inBlock(k)&&r.slice(0,11).some(c=>c!=='')))throw new Error('Lignes 31 à '+end+' déjà occupées dans '+B3_WS);
+  const values=[[B3_TITLE].concat(Array(10).fill('')),B3_HEAD,['CUMUL'].concat('BCDEFGHIJK'.split('').map(L=>'=SUM('+L+(top+3)+':'+L+end+')'))];
+  for(let l=top+3;l<=end;l++){const m=list[l-top-3];
     values.push(m?[m.s,...m.v.slice(0,4),'=B'+l+'+D'+l,'=C'+l+'+E'+l,'=F'+l+'+G'+l,...m.v.slice(4,6),'=-(I'+l+'+J'+l+')*30%']:Array(11).fill(''));}
   await b3Columns(11);
-  await putRange(B3_ID,B3_WS,'A31:K'+end,values,'USER_ENTERED');
+  await putRange(B3_ID,B3_WS,'A'+top+':K'+end,values,'USER_ENTERED');
   // les montants sont écrits : une erreur ensuite ne doit pas faire renvoyer les mêmes données
   try{
-    if(wide)await sheets(B3_ID+'/values/'+encodeURIComponent(qs(B3_WS)+'!L31:M'+end)+':clear',{method:'POST',body:'{}'});
-    await b3Style(list,end,i,block.length,wide);
+    if(wide)await sheets(B3_ID+'/values/'+encodeURIComponent(qs(B3_WS)+'!L'+top+':M'+end)+':clear',{method:'POST',body:'{}'});
+    await b3Style(list,end,i,block.length,wide,top);
   }
-  catch(e){diag('Business 3 : '+e.message);}
+  catch(e){diag('Business 3 : '+friendlyErr(e));}
 }
 async function b3Columns(n){
   const m=await sheets(B3_ID+'?fields='+encodeURIComponent('sheets.properties(sheetId,title,gridProperties.columnCount)'));
   const p=m.sheets.map(s=>s.properties).find(p=>p.title===B3_WS),have=(p.gridProperties||{}).columnCount;
   if(have<n)await sheets(B3_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:[{appendDimension:{sheetId:p.sheetId,dimension:'COLUMNS',length:n-have}}]})});
 }
-async function b3Style(list,end,i,size,wide){
+async function b3Style(list,end,i,size,wide,top){
   if(size){ // efface l'ancienne liste, sans toucher au tableau
     const clear=(a,b)=>a>b?null:sheets(B3_ID+'/values/'+encodeURIComponent(qs(B3_WS)+'!A'+a+':J'+b)+':clear',{method:'POST',body:'{}'});
-    await clear(i+1,Math.min(i+size,30));
+    await clear(i+1,Math.min(i+size,top-1));
     await clear(Math.max(i+1,end+1),i+size);
   }
   const meta=await sheets(B3_ID+'?fields='+encodeURIComponent('sheets.properties(sheetId,title)'));
@@ -945,22 +975,22 @@ async function b3Style(list,end,i,size,wide){
     if(o.pat)f.numberFormat={type:o.type||'NUMBER',pattern:o.pat};
     return{repeatCell:{range:range,cell:{userEnteredFormat:f},fields:'userEnteredFormat'}};};
   const money='#,##0.00;-#,##0.00;"-"',line={style:'SOLID_MEDIUM',color:rgb(PAL[themeIdx()][1].slice(1))};
-  const req=[{unmergeCells:{range:area(31,31,0,wide?13:11)}},{mergeCells:{range:area(31,31,0,11),mergeType:'MERGE_ALL'}},
-    fmt(area(31,31,0,11),'1A1A1A',{bold:true,size:14,color:'FFFFFF'}),
-    fmt(area(32,32,0,11),'2E7D32',{bold:true,color:'FFFFFF'}),
-    fmt(area(33,33,0,8),'C8E6C9',{bold:true,pat:'0'}),fmt(area(33,33,8,11),'C8E6C9',{bold:true,pat:money})];
-  for(let l=34;l<=end;l++){const m=list[l-34],bg=m?B3_COLORS[m.m]:'FFFFFF';
+  const req=[{unmergeCells:{range:area(top,top,0,wide?13:11)}},{mergeCells:{range:area(top,top,0,11),mergeType:'MERGE_ALL'}},
+    fmt(area(top,top,0,11),'1A1A1A',{bold:true,size:14,color:'FFFFFF'}),
+    fmt(area(top+1,top+1,0,11),'2E7D32',{bold:true,color:'FFFFFF'}),
+    fmt(area(top+2,top+2,0,8),'C8E6C9',{bold:true,pat:'0'}),fmt(area(top+2,top+2,8,11),'C8E6C9',{bold:true,pat:money})];
+  for(let l=top+3;l<=end;l++){const m=list[l-top-3],bg=m?B3_COLORS[m.m]:'FFFFFF';
     req.push(fmt(area(l,l,0,1),bg,{bold:true,type:'DATE',pat:'mmmm yyyy'}),fmt(area(l,l,1,7),bg,{pat:'0'}),
       fmt(area(l,l,7,8),bg,{bold:true,pat:'0'}),fmt(area(l,l,8,10),bg,{bold:true,pat:money}),fmt(area(l,l,10,11),bg,{color:'C00000',pat:money}));}
-  req.push({updateBorders:{range:area(32,end,0,11),top:line,bottom:line,left:line,right:line,innerHorizontal:line,innerVertical:line}});
+  req.push({updateBorders:{range:area(top+1,end,0,11),top:line,bottom:line,left:line,right:line,innerHorizontal:line,innerVertical:line}});
   if(size)req.push({updateDimensionProperties:{range:{sheetId:id,dimension:'ROWS',startIndex:i,endIndex:i+size},properties:{hiddenByUser:false},fields:'hiddenByUser'}});
   if(wide){const none={style:'NONE'}; // retire la mise en forme des anciennes colonnes L et M
-    req.push({repeatCell:{range:area(31,end,11,13),cell:{},fields:'userEnteredFormat'}},
-      {updateBorders:{range:area(31,end,11,13),top:none,bottom:none,right:none,innerHorizontal:none,innerVertical:none}});}
+    req.push({repeatCell:{range:area(top,end,11,13),cell:{},fields:'userEnteredFormat'}},
+      {updateBorders:{range:area(top,end,11,13),top:none,bottom:none,right:none,innerHorizontal:none,innerVertical:none}});}
   // cases aérées : hauteur des lignes, et colonnes élargies (jamais rétrécies)
   const size_=(dim,a,b,px)=>({updateDimensionProperties:{range:{sheetId:id,dimension:dim,startIndex:a,endIndex:b},properties:{pixelSize:px},fields:'pixelSize'}});
-  req.push(size_('ROWS',30,31,72),size_('ROWS',31,32,72),size_('ROWS',32,end,56));
-  const g=await sheets(B3_ID+'?ranges='+encodeURIComponent(qs(B3_WS)+'!A31:K31')+'&fields='+encodeURIComponent('sheets.data.columnMetadata.pixelSize'));
+  req.push(size_('ROWS',top-1,top,72),size_('ROWS',top,top+1,72),size_('ROWS',top+1,end,56));
+  const g=await sheets(B3_ID+'?ranges='+encodeURIComponent(qs(B3_WS)+'!A'+top+':K'+top)+'&fields='+encodeURIComponent('sheets.data.columnMetadata.pixelSize'));
   const cols=(((g.sheets||[])[0]||{}).data||[{}])[0].columnMetadata||[];
   for(let c=0;c<11;c++){const px=c===0?200:170;if(((cols[c]||{}).pixelSize||0)<px)req.push(size_('COLUMNS',c,c+1,px));}
   await sheets(B3_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:req})});
@@ -971,9 +1001,9 @@ async function b3Migrate(){
   try{
     await b3Tab();
     const all=await b3Get(qs(B3_WS),'FORMULA');
-    const old=(all[30]||[])[0]===B3_TITLE&&(all[31]||[])[11]==='Montant Booking';
+    const t=all.findIndex(r=>r[0]===B3_TITLE),old=t>=0&&(all[t+1]||[])[11]==='Montant Booking';
     if(old||all.some(r=>r[0]==='Réservations')){await b3Write([]);toast('Tableau mis à jour','success');}
-  }catch(e){toast('❌ '+e.message,'error');}
+  }catch(e){toast('❌ '+friendlyErr(e),'error');}
   b3Busy=false;
 }
 function b3Lib(){
@@ -1031,7 +1061,7 @@ async function b3File(input,plat){
       const l=list.filter(r=>r.room===k),sum=p=>l.reduce((s,r)=>s+r[p],0);
       return `<p><b>${plat} — chambre ${k.toLowerCase()}</b><br>${l.length} réservation(s), ${sum('nights')} nuit(s)<br>Total : ${b3Fmt(sum('brut'))}<br>Après commission : ${b3Fmt(sum('net'))}</p>`;
     }).join('')+'<div class="menu-item b3-go" onclick="b3Send()">Envoyer dans le suivi</div>';
-  }catch(e){out.textContent='❌ '+e.message;}
+  }catch(e){out.textContent='❌ '+friendlyErr(e);}
 }
 async function b3Send(){
   if(b3Busy||!b3Rows)return;b3Busy=true;
@@ -1046,7 +1076,7 @@ async function b3Send(){
     b3Rows=null;P('b3-res').textContent='✅ Envoyé dans le suivi';
     toast(adds.reduce((s,a)=>s+a[2],0)+' nuit(s) enregistrée(s)','success');
     await b3Show();
-  }catch(e){toast('❌ '+e.message,'error');}
+  }catch(e){toast('❌ '+friendlyErr(e),'error');}
   b3Busy=false;
 }
 // aperçu en lecture seule : cumul + un seul mois, lus dans le tableau Google
@@ -1060,7 +1090,8 @@ async function b3Show(){
     await b3Tab();
     const all=await b3Get(qs(B3_WS),'UNFORMATTED_VALUE');
     b3Months=[];
-    if((all[30]||[])[0]===B3_TITLE)for(let k=33;k<all.length&&typeof all[k][0]==='number';k++)b3Months.push(all[k]);
+    const t=all.findIndex(r=>r[0]===B3_TITLE);
+    if(t>=0)for(let k=t+3;k<all.length&&typeof all[k][0]==='number';k++)b3Months.push(all[k]);
     if(!b3Months.length){out.textContent='Aucun mois enregistré';return;}
     b3Months.sort((a,b)=>b[0]-a[0]);
     if(!b3Months.some(r=>r[0]===b3Sel))b3Sel=b3Months[0][0];
@@ -1070,7 +1101,7 @@ async function b3Show(){
       +b3Months.map(r=>`<option value="${r[0]}"${r[0]===b3Sel?' selected':''}>${b3Name(r[0])}</option>`).join('')
       +'</select></div><div id="b3-month"></div>';
     b3Pick(b3Sel);
-  }catch(e){out.textContent='❌ '+e.message;}
+  }catch(e){out.textContent='❌ '+friendlyErr(e);}
 }
 function b3Pick(s){
   const r=b3Months.find(x=>x[0]===s);if(!r)return;
@@ -1079,7 +1110,6 @@ function b3Pick(s){
   P('b3-month').innerHTML='<div class="b3-card">'+b3Line(b3Name(s),b3Val(r,7)+' nuit(s)')+plat('Booking',1,2,8)+plat('Agoda',3,4,9)
     +b3Line('Total',b3Fmt(b3Val(r,8)+b3Val(r,9)))+b3Line('Manager 30 %',b3Fmt(b3Val(r,10)))+'</div>';
 }
-function b3Part(){P('b3-part').textContent='30 % : '+b3Fmt(parseNum(P('b3-amt').value)*0.3);}
 // insère n juste après le = et garde le reste de la formule ; dec = virgule ou point selon la langue de la feuille
 function b3Add(cur,n,cell,dec){
   const num=x=>String(Math.round(x*100)/100).replace('.',dec);
@@ -1090,25 +1120,72 @@ function b3Add(cur,n,cell,dec){
   else throw new Error('La case '+cell+' contient du texte');
   return '='+num(n)+(rest[0]==='-'?'':'+')+rest;
 }
-async function b3Transfer(plat){
-  const amt=parseNum(P('b3-amt').value);
-  if(b3Busy)return;
-  if(!(amt>0)){toast('Vérifie le montant','error');return;}
-  if(!confirm('Virement '+plat+' : '+b3Fmt(amt)+'\nManager 30 % : -'+b3Fmt(amt*0.3)))return;
-  b3Busy=true;
+// noms lus en colonne A : de A7 à la première case vide = dépenses (−), bloc suivant = recettes (+)
+let b3List=[];
+const b3Norm=s=>s.toLowerCase().trim();
+const b3Is=(x,n)=>b3Norm(x.name)===n;
+const b3Plat=x=>x.sign>0&&(b3Is(x,'booking')||b3Is(x,'agoda'));
+async function b3Items(){
+  await b3Tab();
+  const all=await b3Get(qs(B3_WS),'FORMATTED_VALUE'),items=[];
+  const name=k=>String((all[k]||[])[0]||'').trim();
+  let k=6;
+  for(const sign of [-1,1]){
+    while(k<all.length&&!name(k))k++;
+    for(;k<all.length&&name(k)&&name(k)!==B3_TITLE;k++)items.push({row:k+1,name:name(k),sign:sign});
+  }
+  if(items.some(x=>x.sign<0&&(b3Is(x,'booking')||b3Is(x,'agoda'))))throw new Error('Laissez une case vide entre dépenses et recettes');
+  return items;
+}
+async function b3Form(){
+  const sel=P('b3-line');
+  b3List=[];sel.innerHTML='<option value="">Chargement…</option>';P('b3-amt').value='';P('b3-hint').textContent='';
+  P('b3-save').disabled=true;P('b3-mo').classList.add('open');
   try{
-    await b3Tab();
-    const col=await b3Get(qs(B3_WS)+'!B15:B20','FORMULA'),line=plat==='Booking'?19:20;
+    b3List=await b3Items();
+    const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const group=(titre,sign)=>`<optgroup label="${titre}">`+b3List.map((x,i)=>x.sign===sign?`<option value="${i}">${esc(x.name)}</option>`:'').join('')+'</optgroup>';
+    sel.innerHTML='<option value="">Choisir…</option>'+group('Dépenses (−)',-1)+group('Recettes (+)',1);
+    P('b3-save').disabled=false;
+  }catch(e){sel.innerHTML='';P('b3-hint').textContent='❌ '+friendlyErr(e);}
+}
+function b3Close(){P('b3-mo').classList.remove('open');}
+function b3Hint(){
+  const x=b3List[P('b3-line').value],amt=parseNum(P('b3-amt').value),out=P('b3-hint');
+  if(!x){out.textContent='';return;}
+  out.style.color=x.sign<0?'var(--red)':'var(--green)';
+  out.textContent=(x.sign<0?'Envoi en négatif':'Envoi en positif')+(amt>0?' : '+b3Fmt(x.sign*amt):'')
+    +(b3Plat(x)&&amt>0?' · Manager : '+b3Fmt(-amt*0.3):'');
+}
+async function b3Save(){
+  if(b3Busy)return;
+  const choix=b3List[P('b3-line').value],amt=parseNum(P('b3-amt').value);
+  if(!choix){toast('Choisissez un nom','error');return;}
+  if(!(amt>0)){toast('Vérifiez le montant','error');return;}
+  b3Busy=true;P('b3-save').disabled=true;
+  try{
+    const items=await b3Items();
+    const x=items.find(i=>i.row===choix.row&&i.name===choix.name&&i.sign===choix.sign);
+    if(!x)throw new Error('La liste a changé : rouvrez le formulaire');
+    const writes=[[x.row,x.sign*amt]];
+    if(x.sign>0){
+      // Booking et Agoda déclenchent les 30 % : un nom disparu bloque l'envoi au lieu de les oublier
+      const need=(n,sign)=>{const f=items.find(i=>i.sign===sign&&b3Is(i,n));if(!f)throw new Error('Nom « '+n+' » introuvable : rien enregistré');return f;};
+      need('booking',1);need('agoda',1);
+      if(b3Plat(x))writes.push([need('manager',-1).row,-amt*0.3]);
+    }
+    if(!await demander(x.name+' : '+b3Fmt(x.sign*amt)+(writes[1]?'\nManager 30 % : '+b3Fmt(writes[1][1]):''))){b3Busy=false;P('b3-save').disabled=false;return;}
     const loc=(await sheets(B3_ID+'?fields=properties.locale')).properties.locale;
     const dec=new Intl.NumberFormat(loc.replace('_','-')).format(1.5).includes(',')?',':'.';
-    const val=(l,x)=>b3Add((col[l-15]||[])[0],x,'B'+l,dec);
-    const data=[['B15',[val(15,-amt*0.3)]],['B'+line,[val(line,amt)]]]
-      .map(d=>({range:qs(B3_WS)+'!'+d[0],values:[d[1]]}));
+    const data=[];
+    for(const [row,n] of writes){
+      const cur=await b3Get(qs(B3_WS)+'!B'+row,'FORMULA');
+      data.push({range:qs(B3_WS)+'!B'+row,values:[[b3Add((cur[0]||[])[0],n,'B'+row,dec)]]});
+    }
     await sheets(B3_ID+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})});
-    P('b3-amt').value='';b3Part();
-    toast('Virement enregistré','success');
-  }catch(e){toast('❌ '+e.message,'error');}
-  b3Busy=false;
+    b3Close();toast('Enregistré','success');
+  }catch(e){toast('❌ '+friendlyErr(e),'error');}
+  b3Busy=false;P('b3-save').disabled=false;
 }
 
 const PAL=[['#4caf50','#388e3c'],['#2196f3','#1976d2'],['#3f51b5','#303f9f'],['#9c27b0','#7b1fa2'],['#e91e63','#c2185b'],['#ff7043','#e64a19'],['#009688','#00796b'],['#00bcd4','#0097a7'],['#ffc107','#ffa000'],['#8bc34a','#689f38']];
