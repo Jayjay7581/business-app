@@ -849,7 +849,17 @@ async function checkB3(){
 function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';if(!P('b3-month').value)P('b3-month').value=todayISO().slice(0,7);}
 const b3Fmt=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' PHP';
 const b3Get=(range,mode)=>sheets(B3_ID+'/values/'+encodeURIComponent(range)+'?valueRenderOption='+mode).then(d=>d.values||[]);
-const b3Free=(v,col)=>v.reduce((n,r,i)=>String(r[col]===undefined?'':r[col])!==''?i+4:n,3);
+const b3Free=(v,col,first)=>v.reduce((n,r,i)=>String(r[col]===undefined?'':r[col])!==''?first+i+1:n,first);
+// tableau de suivi dans l'onglet Port Barton : créé sous le contenu existant, retrouvé ensuite par son titre
+async function b3Table(){
+  const all=await b3Get("'Port Barton'",'FORMULA');
+  const i=all.findIndex(r=>r[0]==='Réservations');
+  if(i>=0)return{first:i+3,rows:all.slice(i+2)};
+  const t=Math.max(all.length,20)+3;
+  await putRange(B3_ID,'Port Barton','A'+t+':J'+(t+1),[['Réservations','','','','','','','Virements','',''],
+    ['Date','Client','Plateforme','Chambre','Nuits','','','Mois','Plateforme','Montant (PHP)']],'RAW');
+  return{first:t+2,rows:[]};
+}
 function b3Lib(){
   return window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');
     s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;
@@ -911,28 +921,31 @@ async function b3Send(){
   if(b3Busy||!b3Rows)return;b3Busy=true;
   const {plat,list}=b3Rows;
   try{
-    const v=await b3Get("'Détails'!A3:J500",'UNFORMATTED_VALUE');
+    const {first,rows:v}=await b3Table();
     const key=(d,c,p,r)=>[d,c,p,r].join('|').toLowerCase(),seen={};
     v.forEach(r=>{if(typeof r[0]!=='number')return;
       const k=key(new Date(Date.UTC(1899,11,30)+Math.floor(r[0])*86400000).toISOString().slice(0,10),r[1],r[2],r[3]);
       seen[k]=(seen[k]||0)+1;});
     const add=list.filter(r=>{const k=key(r.date,r.client,plat,r.room);if(seen[k]){seen[k]--;return false;}return true;});
     if(add.length){
-      const n=b3Free(v,0),end=n+add.length-1;
-      if(end>500)throw new Error('Détails : 500 lignes max');
-      await putRange(B3_ID,'Détails','A'+n+':E'+end,add.map(r=>[r.date,r.client,plat,r.room,r.nights]),'USER_ENTERED');
-      const line=plat==='Booking'?19:20,range='D'+line+':E'+line;
-      const cur=(await b3Get("'Port Barton'!"+range,'FORMULA'))[0]||[];
-      const next=['Double','Simple'].map((k,i)=>{
-        const plus=add.filter(r=>r.room===k).reduce((s,r)=>s+r.nights,0),s=String(cur[i]===undefined?'':cur[i]);
-        return !plus?s:!s?String(plus):(s[0]==='='?s:'='+s)+'+'+plus;});
-      await putRange(B3_ID,'Port Barton',range,[next],'USER_ENTERED');
+      const n=b3Free(v,0,first),end=n+add.length-1;
+      await putRange(B3_ID,'Port Barton','A'+n+':E'+end,add.map(r=>[r.date,r.client,plat,r.room,r.nights]),'USER_ENTERED');
     }
     toast(add.length+' ajoutée(s), '+(list.length-add.length)+' déjà présente(s)','success');
   }catch(e){toast('❌ '+e.message,'error');}
   b3Busy=false;
 }
 function b3Part(){P('b3-part').textContent='30 % : '+b3Fmt(parseNum(P('b3-amt').value)*0.3);}
+// insère n juste après le = et garde le reste de la formule ; dec = virgule ou point selon la langue de la feuille
+function b3Add(cur,n,cell,dec){
+  const num=x=>String(Math.round(x*100)/100).replace('.',dec);
+  if(cur===undefined||cur==='')return Math.round(n*100)/100;
+  let rest;
+  if(typeof cur==='number')rest=num(cur);
+  else if(String(cur)[0]==='=')rest=String(cur).slice(1).replace(/^\+/,'');
+  else throw new Error('La case '+cell+' contient du texte');
+  return '='+num(n)+(rest[0]==='-'?'':'+')+rest;
+}
 async function b3Transfer(plat){
   const amt=parseNum(P('b3-amt').value),m=P('b3-month').value;
   if(b3Busy)return;
@@ -940,9 +953,15 @@ async function b3Transfer(plat){
   if(!confirm('Virement '+plat+' '+m+' : '+b3Fmt(amt)+'\nManager 30 % : -'+b3Fmt(amt*0.3)))return;
   b3Busy=true;
   try{
-    const n=b3Free(await b3Get("'Détails'!A3:J500",'UNFORMATTED_VALUE'),7);
-    if(n>500)throw new Error('Détails : 500 lignes max');
-    await putRange(B3_ID,'Détails','H'+n+':J'+n,[[m+'-01',plat,amt]],'USER_ENTERED');
+    const {first,rows}=await b3Table(),n=b3Free(rows,7,first);
+    const col=await b3Get("'Port Barton'!B15:B20",'FORMULA'),line=plat==='Booking'?19:20;
+    const loc=(await sheets(B3_ID+'?fields=properties.locale')).properties.locale;
+    const dec=new Intl.NumberFormat(loc.replace('_','-')).format(1.5).includes(',')?',':'.';
+    const val=(l,x)=>b3Add((col[l-15]||[])[0],x,'B'+l,dec);
+    const data=[['H'+n+':J'+n,[m+'-01',plat,amt]],['B15',[val(15,-amt*0.3)]],['B'+line,[val(line,amt)]]]
+      .map(d=>({range:"'Port Barton'!"+d[0],values:[d[1]]}));
+    await ensureRows(B3_ID,'Port Barton',n);
+    await sheets(B3_ID+'/values:batchUpdate',{method:'POST',body:JSON.stringify({valueInputOption:'USER_ENTERED',data:data})});
     P('b3-amt').value='';b3Part();toast('Virement enregistré','success');
   }catch(e){toast('❌ '+e.message,'error');}
   b3Busy=false;
