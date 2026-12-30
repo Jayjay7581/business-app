@@ -122,7 +122,11 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 .sw{width:48px;height:48px;border-radius:50%;cursor:pointer;border:3px solid transparent;box-shadow:inset 0 0 0 2px var(--bg2)}
 .sw.on{border-color:var(--text)}
 #b3 p{line-height:2.1;margin:22px 0}
+#b3-res p{border:2px solid var(--green);border-radius:12px;padding:12px 16px}
 #b3 .menu-item{margin:14px 0;border:1px solid var(--border);border-radius:12px;justify-content:center}
+#b3 .menu-item{border:2px solid var(--green)}
+#b3 .menu-item.b3-go{background:var(--green);color:var(--on-accent);font-weight:700}
+#b3 .menu-item.b3-go:active{background:var(--green2)}
 #b3 input{margin:12px 0!important;padding:16px!important}
 </style>
 </head>
@@ -937,7 +941,7 @@ async function b3Style(list,end,i,size,wide){
       textFormat:{bold:!!o.bold,fontSize:o.size||10,foregroundColor:rgb(o.color||'000000')}};
     if(o.pat)f.numberFormat={type:o.type||'NUMBER',pattern:o.pat};
     return{repeatCell:{range:range,cell:{userEnteredFormat:f},fields:'userEnteredFormat'}};};
-  const money='#,##0.00;-#,##0.00;"-"',line={style:'SOLID',color:rgb('BDBDBD')};
+  const money='#,##0.00;-#,##0.00;"-"',line={style:'SOLID_MEDIUM',color:rgb(PAL[themeIdx()][1].slice(1))};
   const req=[{unmergeCells:{range:area(31,31,0,wide?13:11)}},{mergeCells:{range:area(31,31,0,11),mergeType:'MERGE_ALL'}},
     fmt(area(31,31,0,11),'1A1A1A',{bold:true,size:14,color:'FFFFFF'}),
     fmt(area(32,32,0,11),'2E7D32',{bold:true,color:'FFFFFF'}),
@@ -1023,7 +1027,7 @@ async function b3File(input,plat){
     out.innerHTML=['Simple','Double'].map(k=>{
       const l=list.filter(r=>r.room===k),sum=p=>l.reduce((s,r)=>s+r[p],0);
       return `<p><b>${plat} — chambre ${k.toLowerCase()}</b><br>${l.length} réservation(s), ${sum('nights')} nuit(s)<br>Total : ${b3Fmt(sum('brut'))}<br>Après commission : ${b3Fmt(sum('net'))}</p>`;
-    }).join('')+'<div class="menu-item" onclick="b3Send()">Envoyer dans le suivi</div>';
+    }).join('')+'<div class="menu-item b3-go" onclick="b3Send()">Envoyer dans le suivi</div>';
   }catch(e){out.textContent='❌ '+e.message;}
 }
 async function b3Send(){
