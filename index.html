@@ -159,7 +159,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
   <div id="expenses-list"><div class="loading"><div class="spinner"></div> Chargement...</div></div>
   <div class="more-wrap"><button class="all-toggle" id="tb" onclick="toggleAll()">Tout voir</button></div>
   <div id="b3" style="display:none;padding:8px 12px">
-    <label class="menu-item">Fichier Booking (.xls)<input type="file" hidden onchange="b3File(this,'Booking')"></label><label class="menu-item">Fichier Agoda (.csv)<input type="file" hidden onchange="b3File(this,'Agoda')"></label>
+    <label class="menu-item">Fichier Booking ou Agoda<input type="file" hidden onchange="b3File(this)"></label>
     <div id="b3-res"></div>
     <p><b>Virement reçu (PHP)</b></p>
     <input id="b3-amt" inputmode="decimal" oninput="b3Part()" style="width:100%;box-sizing:border-box;padding:12px;margin:6px 0;font-size:16px;background:var(--bg2);color:var(--text);border:1px solid var(--green);border-radius:12px">
@@ -173,7 +173,7 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
     <div class="menu-item" id="menu-mail" onclick="openMail()">E-mails : <span id="mail-state">…</span></div>
     <div class="menu-item" onclick="openColors()">Couleur</div>
     <div class="menu-item" onclick="mainView();logout()">Déconnexion</div>
-    <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.5</span></div>
+    <div style="text-align:center;font-size:12px;color:var(--text2);padding:12px">Business <span id="appv">v1.6</span></div>
   </div>
 </div>
 
@@ -805,7 +805,7 @@ function updOnline(){const b=P('offline-bar');if(b)b.style.display=(navigator.on
 window.addEventListener('offline',updOnline);
 window.addEventListener('online',()=>{updOnline();const a=P('app');if(a&&a.style.display==='block'){loadData();loadContainers();}});
 updOnline();
-const APP_VERSION='1.5';
+const APP_VERSION='1.6';
 let updLast=0;
 function verNum(v){return String(v||'').split('.').map(x=>parseInt(x,10)||0);}
 function verNewer(a,b){const x=verNum(a),y=verNum(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -846,7 +846,7 @@ async function checkB3(){
     if(String(d.email).toLowerCase()===B3_MAIL)P('menu-b3').style.display='';
   }catch(e){diag('Business 3 : '+((e&&e.message)||e));}
 }
-function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';}
+function openB3(){setView(true);P('set-list').style.display='none';P('b3').style.display='block';P('sl').textContent='Business 3';if(!P('b3-month').value)P('b3-month').value=todayISO().slice(0,7);}
 const b3Fmt=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' PHP';
 const b3Get=(range,mode)=>sheets(B3_ID+'/values/'+encodeURIComponent(range)+'?valueRenderOption='+mode).then(d=>d.values||[]);
 const b3Free=(v,col)=>v.reduce((n,r,i)=>String(r[col]===undefined?'':r[col])!==''?i+4:n,3);
@@ -855,16 +855,35 @@ function b3Lib(){
     s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;
     s.onerror=()=>ko(new Error('Lecteur Excel non chargé (connexion ?)'));document.head.appendChild(s);});
 }
+function b3Csv(s){
+  const first=s.split('\n')[0],sep=[',',';','\t'].sort((a,b)=>first.split(b).length-first.split(a).length)[0];
+  const rows=[];let row=[],c='',q=false;
+  for(let i=0;i<s.length;i++){
+    const x=s[i];
+    if(x==='"'){if(q&&s[i+1]==='"'){c+='"';i++;}else q=!q;}
+    else if(!q&&(x===sep||x==='\n')){row.push(c.trim());c='';if(x==='\n'){rows.push(row);row=[];}}
+    else c+=x;
+  }
+  if(c||row.length){row.push(c.trim());rows.push(row);}
+  return rows;
+}
 async function b3File(input,plat){
   const f=input.files[0],out=P('b3-res');input.value='';if(!f)return;
   b3Rows=null;out.textContent='Lecture…';
   try{
-    await b3Lib();
-    const bk=plat==='Booking';
-    const wb=bk?XLSX.read(await f.arrayBuffer(),{type:'array'}):XLSX.read(await f.text(),{type:'string',raw:true});
-    const t=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    const buf=await f.arrayBuffer(),sig=new Uint8Array(buf.slice(0,2));
+    let t;
+    // le type est reconnu d'après le contenu, pas d'après le bouton choisi
+    if((sig[0]===0xD0&&sig[1]===0xCF)||(sig[0]===0x50&&sig[1]===0x4B)){
+      await b3Lib();
+      const wb=XLSX.read(buf,{type:'array'});
+      t=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    }else t=b3Csv(new TextDecoder(sig[0]===0xFF?'utf-16le':'utf-8').decode(buf));
     const txt=v=>{const a=document.createElement('textarea');a.innerHTML=String(v);return a.value.replace(/\u00a0/g,' ').trim();};
-    const h=t[0].map(txt);
+    const h=(t[0]||[]).map(txt);
+    const bk=h.includes('Statut');
+    if(!bk&&!h.includes('Status'))throw new Error('Fichier non reconnu : '+f.name+' (colonnes lues : '+h.slice(0,3).join(', ').slice(0,80)+')');
+    plat=bk?'Booking':'Agoda';
     const col=(bk?['Statut','Arrivée','Nom du client',"Type d'hébergement",'Durée (nuits)','Tarif','Montant de la commission']
       :['Status','StayDateFrom','Customer_Name','RoomType','No_of_night','ReferenceSellInclusive','Total_inclusive_rate'])
       .map(n=>{const i=h.indexOf(n);if(i<0)throw new Error('Colonne absente : '+n+' (mauvais fichier ?)');return i;});
