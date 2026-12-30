@@ -121,6 +121,9 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;mi
 .sw-row{display:flex;flex-wrap:wrap;gap:16px 14px;margin-bottom:20px}
 .sw{width:48px;height:48px;border-radius:50%;cursor:pointer;border:3px solid transparent;box-shadow:inset 0 0 0 2px var(--bg2)}
 .sw.on{border-color:var(--text)}
+#b3 p{line-height:2.1;margin:22px 0}
+#b3 .menu-item{margin:14px 0;border:1px solid var(--border);border-radius:12px;justify-content:center}
+#b3 input{margin:12px 0!important;padding:16px!important}
 </style>
 </head>
 <body>
@@ -930,7 +933,7 @@ async function b3Style(list,end,i,size,wide){
   const id=meta.sheets.find(s=>s.properties.title===B3_WS).properties.sheetId;
   const rgb=h=>({red:parseInt(h.slice(0,2),16)/255,green:parseInt(h.slice(2,4),16)/255,blue:parseInt(h.slice(4),16)/255});
   const area=(r1,r2,c1,c2)=>({sheetId:id,startRowIndex:r1-1,endRowIndex:r2,startColumnIndex:c1,endColumnIndex:c2});
-  const fmt=(range,bg,o)=>{const f={backgroundColor:rgb(bg),horizontalAlignment:'CENTER',verticalAlignment:'MIDDLE',wrapStrategy:'WRAP',padding:{top:6,bottom:6,left:10,right:10},
+  const fmt=(range,bg,o)=>{const f={backgroundColor:rgb(bg),horizontalAlignment:'CENTER',verticalAlignment:'MIDDLE',wrapStrategy:'WRAP',padding:{top:14,bottom:14,left:20,right:20},
       textFormat:{bold:!!o.bold,fontSize:o.size||10,foregroundColor:rgb(o.color||'000000')}};
     if(o.pat)f.numberFormat={type:o.type||'NUMBER',pattern:o.pat};
     return{repeatCell:{range:range,cell:{userEnteredFormat:f},fields:'userEnteredFormat'}};};
@@ -949,10 +952,10 @@ async function b3Style(list,end,i,size,wide){
       {updateBorders:{range:area(31,end,11,13),top:none,bottom:none,right:none,innerHorizontal:none,innerVertical:none}});}
   // cases aérées : hauteur des lignes, et colonnes élargies (jamais rétrécies)
   const size_=(dim,a,b,px)=>({updateDimensionProperties:{range:{sheetId:id,dimension:dim,startIndex:a,endIndex:b},properties:{pixelSize:px},fields:'pixelSize'}});
-  req.push(size_('ROWS',30,31,48),size_('ROWS',31,32,52),size_('ROWS',32,end,36));
+  req.push(size_('ROWS',30,31,72),size_('ROWS',31,32,72),size_('ROWS',32,end,56));
   const g=await sheets(B3_ID+'?ranges='+encodeURIComponent(qs(B3_WS)+'!A31:K31')+'&fields='+encodeURIComponent('sheets.data.columnMetadata.pixelSize'));
   const cols=(((g.sheets||[])[0]||{}).data||[{}])[0].columnMetadata||[];
-  for(let c=0;c<11;c++){const px=c===0?160:130;if(((cols[c]||{}).pixelSize||0)<px)req.push(size_('COLUMNS',c,c+1,px));}
+  for(let c=0;c<11;c++){const px=c===0?200:170;if(((cols[c]||{}).pixelSize||0)<px)req.push(size_('COLUMNS',c,c+1,px));}
   await sheets(B3_ID+':batchUpdate',{method:'POST',body:JSON.stringify({requests:req})});
 }
 // à l'ouverture : remplace l'ancienne liste détaillée par le tableau
